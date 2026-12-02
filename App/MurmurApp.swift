@@ -19,9 +19,7 @@ struct MurmurApp: App {
                 }
             }
         }
-        if let test = UserDefaults.standard.string(forKey: "MURMUR_DRAWER_TEST") {
-            Self.prepareDrawerTest(test)
-        }
+        Self.prepareDrawerTest(UserDefaults.standard.string(forKey: "MURMUR_DRAWER_TEST") ?? "off")
         controller.warmUp()
         LiveActivity.endLeftovers()
         MicRelease.observe(as: .app) {
@@ -33,7 +31,6 @@ struct MurmurApp: App {
     private static func prepareDrawerTest(_ name: String) {
         guard name != "off" else {
             Preferences.store.removeObject(forKey: Preferences.drawerTestAudio)
-            Diagnostics.log("drawer test off")
             return
         }
         let target = AppGroup.container.appending(path: name)

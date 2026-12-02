@@ -1,0 +1,223 @@
+import AVFoundation
+import WebKit
+
+@MainActor
+final class WebAudioSource: NSObject, AudioSource {
+    var onEnded: (String) -> Void = { _ in }
+
+    private let webView: WKWebView
+    private var ready = false
+    private var capturing = false
+    private var heartbeat: Timer?
+    private var onBuffer: BufferSink?
+    private var onLevel: LevelSink?
+    private var samplesReceived = 0
+
+    private static let origin = URL(string: "https://murmur-keyboard.invalid/")
+
+    override init() {
+        let configuration = WKWebViewConfiguration()
+        configuration.allowsInlineMediaPlayback = true
+        configuration.mediaTypesRequiringUserActionForPlayback = []
+        configuration.websiteDataStore = .nonPersistent()
+        webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 1, height: 1), configuration: configuration)
+        super.init()
+        configuration.userContentController.add(WeakHandler(self), name: "capture")
+        webView.uiDelegate = self
+        webView.navigationDelegate = self
+        webView.alpha = 0.01
+        webView.isUserInteractionEnabled = false
+        webView.accessibilityElementsHidden = true
+    }
+
+    func attach(to view: UIView) {
+        view.addSubview(webView)
+        view.sendSubviewToBack(webView)
+        webView.loadHTMLString(Self.page, baseURL: Self.origin)
+    }
+
+    func start(format: AVAudioFormat, onBuffer: @escaping BufferSink, onLevel: @escaping LevelSink) throws {
+        self.onBuffer = onBuffer
+        self.onLevel = onLevel
+        samplesReceived = 0
+        capturing = true
+        heartbeat = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.webView.evaluateJavaScript("captureHeartbeat(); 0") }
+        }
+        if ready { begin() }
+    }
+
+    func stop() {
+        guard capturing else { return }
+        webView.evaluateJavaScript("stopCapture(); 0")
+        end()
+        Diagnostics.log("web capture stopped after \(samplesReceived / 16_000) s of audio")
+    }
+
+    private func begin() {
+        webView.evaluateJavaScript("startCapture(); 0") { [weak self] _, error in
+            guard let error else { return }
+            Task { @MainActor in self?.fail("start failed: \(error.localizedDescription)") }
+        }
+    }
+
+    private func end() {
+        heartbeat?.invalidate()
+        heartbeat = nil
+        capturing = false
+        onBuffer = nil
+        onLevel = nil
+    }
+
+    private func fail(_ reason: String) {
+        guard capturing else { return }
+        Diagnostics.log("web capture ended: \(reason)")
+        end()
+        onEnded(reason)
+    }
+
+    fileprivate func handle(_ body: Any) {
+        guard let message = body as? [String: Any], let type = message["type"] as? String else { return }
+        switch type {
+        case "ready":
+            ready = true
+            if capturing { begin() }
+        case "started":
+            Diagnostics.log("web capture started at \(message["sampleRate"] as? NSNumber ?? 0) Hz")
+        case "audio":
+            guard capturing, let base64 = message["data"] as? String, let data = Data(base64Encoded: base64),
+                  let buffer = Self.buffer(from: data)
+            else { return }
+            samplesReceived += Int(buffer.frameLength)
+            onLevel?(BufferConverter.level(of: buffer))
+            onBuffer?(buffer)
+        case "interrupted", "failed":
+            fail("\(type): \(message["reason"] as? String ?? "unknown")")
+        default:
+            break
+        }
+    }
+
+    private static func buffer(from data: Data) -> AVAudioPCMBuffer? {
+        let count = data.count / MemoryLayout<Int16>.size
+        guard count > 0,
+              let buffer = AVAudioPCMBuffer(pcmFormat: SpeechEngine.format, frameCapacity: AVAudioFrameCount(count)),
+              let channel = buffer.floatChannelData?[0]
+        else { return nil }
+        data.withUnsafeBytes { raw in
+            for (index, sample) in raw.bindMemory(to: Int16.self).enumerated() {
+                channel[index] = Float(sample) / 32_768
+            }
+        }
+        buffer.frameLength = AVAudioFrameCount(count)
+        return buffer
+    }
+
+    private static let page = """
+    <!doctype html><html><body><script>
+    const targetRate = 16000;
+    const post = message => window.webkit.messageHandlers.capture.postMessage(message);
+    const encode = samples => {
+      const bytes = new Uint8Array(samples.buffer, 0, samples.length * 2);
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      return btoa(binary);
+    };
+    let lastHeartbeat = performance.now();
+    window.captureHeartbeat = () => { lastHeartbeat = performance.now(); };
+    let stopCapture = () => {};
+    window.stopCapture = () => stopCapture();
+    window.startCapture = async () => {
+      let stopping = false, stream, context, source, processor, sink, watchdog;
+      const audioSession = navigator.audioSession;
+      const previousType = audioSession?.type ?? 'auto';
+      const cleanup = () => {
+        if (stopping) return;
+        stopping = true;
+        clearInterval(watchdog);
+        if (processor) { processor.onaudioprocess = null; processor.disconnect(); }
+        source?.disconnect();
+        sink?.disconnect();
+        stream?.getTracks().forEach(track => track.stop());
+        context?.close().catch(() => {});
+        try { if (audioSession) audioSession.type = previousType; } catch (_) {}
+      };
+      const interrupted = reason => { if (!stopping) { cleanup(); post({ type: 'interrupted', reason }); } };
+      stopCapture = cleanup;
+      try {
+        try { if (audioSession) audioSession.type = 'play-and-record'; } catch (_) {}
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        });
+        if (stopping) { stream.getTracks().forEach(track => track.stop()); return; }
+        stream.getAudioTracks()[0].onended = () => interrupted('track-ended');
+        context = new AudioContext({ latencyHint: 'interactive' });
+        await context.resume();
+        processor = context.createScriptProcessor(1024, 1, 1);
+        sink = context.createGain();
+        sink.gain.value = 0;
+        processor.connect(sink);
+        sink.connect(context.destination);
+        source = context.createMediaStreamSource(stream);
+        source.connect(processor);
+        context.onstatechange = () => { if (context.state !== 'running') interrupted('context-' + context.state); };
+        if (audioSession) audioSession.onstatechange = () => { if (audioSession.state === 'interrupted') interrupted('audio-session-interrupted'); };
+        lastHeartbeat = performance.now();
+        watchdog = setInterval(() => { if (performance.now() - lastHeartbeat > 3000) interrupted('heartbeat-expired'); }, 500);
+        const step = context.sampleRate / targetRate;
+        let position = 0, sum = 0, count = 0;
+        processor.onaudioprocess = event => {
+          const input = event.inputBuffer.getChannelData(0);
+          const output = new Int16Array(Math.ceil(input.length / step) + 1);
+          let written = 0;
+          for (const sample of input) {
+            sum += sample; count += 1; position += 1;
+            if (position >= step) {
+              position -= step;
+              output[written++] = Math.max(-1, Math.min(1, sum / count)) * 32767;
+              sum = 0; count = 0;
+            }
+          }
+          if (written > 0) post({ type: 'audio', data: encode(output.subarray(0, written)) });
+        };
+        post({ type: 'started', sampleRate: context.sampleRate });
+      } catch (error) {
+        if (stopping) return;
+        cleanup();
+        post({ type: 'failed', reason: error.name + ': ' + error.message });
+      }
+    };
+    post({ type: 'ready' });
+    </script></body></html>
+    """
+}
+
+extension WebAudioSource: WKUIDelegate, WKNavigationDelegate {
+    func webView(
+        _ webView: WKWebView,
+        requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo,
+        type: WKMediaCaptureType,
+        decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void
+    ) {
+        decisionHandler(type == .microphone ? .grant : .deny)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        ready = false
+        fail("web content process ended")
+        webView.loadHTMLString(Self.page, baseURL: Self.origin)
+    }
+}
+
+private final class WeakHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WebAudioSource?
+
+    init(_ target: WebAudioSource) {
+        self.target = target
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        MainActor.assumeIsolated { target?.handle(message.body) }
+    }
+}

@@ -1,9 +1,10 @@
+import AVFoundation
 import Messages
 import os
 import SwiftUI
 
 final class MessagesViewController: MSMessagesAppViewController {
-    private let dictation = MessagesDictation()
+    private let dictation = LiveDictation(delivery: .whenFinished, engine: SpeechEngine(model: .tdtCtc110m, vocabularyModel: .ifDownloaded)) { MicrophoneSource() }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -41,7 +42,12 @@ final class MessagesViewController: MSMessagesAppViewController {
                 if let error { Diagnostics.log("insert failed: \(Diagnostics.describe(error))") }
             }
         }
-        Task { await dictation.start() }
+        Task { [dictation] in
+            if AVAudioApplication.shared.recordPermission == .undetermined {
+                _ = await AVAudioApplication.requestRecordPermission()
+            }
+            await dictation.start()
+        }
     }
 
     override func willResignActive(with conversation: MSConversation) {

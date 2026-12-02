@@ -28,6 +28,7 @@ targets:
     dependencies:
       - target: MurmurWidgets
       - target: MurmurMessages
+      - target: MurmurKeyboard
       - package: FluidAudio
     entitlements:
       path: App/Murmur.entitlements
@@ -53,6 +54,7 @@ targets:
     platform: iOS
     sources:
       - Messages
+      - Live
       - Core
     dependencies:
       - package: FluidAudio
@@ -73,6 +75,36 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.message-payload-provider
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).MessagesViewController
+  MurmurKeyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Keyboard
+      - Live
+      - Core
+    dependencies:
+      - package: FluidAudio
+    entitlements:
+      path: Keyboard/MurmurKeyboard.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.theovelikov.murmur]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.theovelikov.murmur.keyboard
+        "PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]": Murmur Keyboard Dev
+    info:
+      path: Keyboard/Info.plist
+      properties:
+        CFBundleDisplayName: Murmur
+        NSMicrophoneUsageDescription: Murmur listens while you dictate and types your words where you're typing.
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
+          NSExtensionAttributes:
+            IsASCIICapable: false
+            PrefersRightToLeft: false
+            PrimaryLanguage: en-US
+            RequestsOpenAccess: true
   MurmurWidgets:
     type: app-extension
     platform: iOS

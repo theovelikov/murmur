@@ -53,6 +53,7 @@ final class DrawerTests: XCTestCase {
             print(messages.debugDescription)
             throw XCTSkip("Murmur not in the apps menu")
         }
+        print("TAPPED MURMUR \(Date.now.formatted(.iso8601.time(includingFractionalSeconds: true)))")
         murmur.tap()
         attachScreenshot("opened")
     }

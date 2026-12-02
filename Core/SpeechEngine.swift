@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreML
 import os
 import FluidAudio
 import Observation
@@ -115,6 +116,7 @@ final class SpeechEngine {
     @ObservationIgnored private var recognizer: Task<AsrManager, Error>?
     @ObservationIgnored private var boosting: Task<VocabularyBoostingSession?, Never>?
     @ObservationIgnored private var boostedTerms: [String] = []
+    @ObservationIgnored private var readyBooster: VocabularyBoostingSession?
     @ObservationIgnored private var recording: Recording?
 
     nonisolated static let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
@@ -134,11 +136,19 @@ final class SpeechEngine {
         }
     }
 
-    @ObservationIgnored private let downloadsVocabularyModel: Bool
+    enum VocabularyModel {
+        case download
+        case ifDownloaded
+        case off
+    }
 
-    init(model: AsrModelVersion = .v2, downloadsVocabularyModel: Bool = true) {
+    @ObservationIgnored private let vocabularyModel: VocabularyModel
+    @ObservationIgnored private let computeUnits: MLComputeUnits
+
+    init(model: AsrModelVersion = .v2, vocabularyModel: VocabularyModel = .download, computeUnits: MLComputeUnits = .cpuAndNeuralEngine) {
         self.model = model
-        self.downloadsVocabularyModel = downloadsVocabularyModel
+        self.vocabularyModel = vocabularyModel
+        self.computeUnits = computeUnits
     }
 
     func warmUp(vocabulary: [String]) {
@@ -147,7 +157,12 @@ final class SpeechEngine {
         }
         if boosting == nil || boostedTerms != vocabulary {
             boostedTerms = vocabulary
-            boosting = Task { [downloadsVocabularyModel] in await Self.loadBoosting(vocabulary, downloading: downloadsVocabularyModel) }
+            readyBooster = nil
+            boosting = Task { [weak self, vocabularyModel, computeUnits] in
+                let session = await Self.loadBoosting(vocabulary, model: vocabularyModel, computeUnits: computeUnits)
+                if self?.boostedTerms == vocabulary { self?.readyBooster = session }
+                return session
+            }
         }
     }
 
@@ -189,11 +204,9 @@ final class SpeechEngine {
         self.recording = recording
         let (chunks, continuation) = AsyncStream<String>.makeStream()
         let recognizer = recognizer
-        let boosting = boosting
         recording.live = Task {
             defer { continuation.finish() }
             guard let manager = try? await recognizer?.value else { return }
-            let booster = await boosting?.value
             var detector = PauseDetector()
             var words = LiveWords()
             var phraseStart = 0
@@ -205,7 +218,7 @@ final class SpeechEngine {
                 let phraseEnd = cut ?? end
                 if phraseEnd - phraseStart >= Self.minimumSamples, cut != nil || phraseEnd - heard >= Self.refreshSamples {
                     heard = phraseEnd
-                    if let text = try? await Self.recognize(samples.slice(phraseStart..<phraseEnd), with: manager, boosting: booster),
+                    if let text = try? await Self.recognize(samples.slice(phraseStart..<phraseEnd), with: manager, boosting: readyBooster),
                        !Task.isCancelled,
                        let chunk = words.update(text, final: cut != nil) {
                         Diagnostics.log("chunk at \(Double(phraseEnd) / 16_000)s: \(chunk.split(separator: " ").count) words")
@@ -263,15 +276,16 @@ final class SpeechEngine {
     private func loadRecognizer() async throws -> AsrManager {
         state = .loading
         let started = ContinuousClock.now
-        Diagnostics.log("model \(model) load started, offline \(ModelHub.offlineMode), \(os_proc_available_memory() / 1_000_000) MB free")
+        Diagnostics.log("model \(model) on \(computeUnits.rawValue) load started, offline \(ModelHub.offlineMode), \(os_proc_available_memory() / 1_000_000) MB free")
         Self.removeStrayPartials(in: AppGroup.models)
         Self.removeOldModelCopy()
         Self.capCompiledModelCache()
         do {
             let lastStep = Mutex(-1)
             let folder = AppGroup.models.appending(path: "parakeet")
+            let present = AsrModels.modelsExist(at: folder, version: model)
             let progress: ProgressHandler = { [weak self] progress in
-                let downloading = if case .downloading = progress.phase { true } else { false }
+                let downloading = if !present, case .downloading = progress.phase { true } else { false }
                 let step = downloading ? Int(progress.fractionCompleted * 100) : 1_000
                 let changed = lastStep.withLock { last in
                     defer { last = step }
@@ -288,14 +302,19 @@ final class SpeechEngine {
                     }
                 }
             }
-            let models = if AsrModels.modelsExist(at: folder, version: model) {
-                try await AsrModels.load(from: folder, version: model, progressHandler: progress)
-            } else {
-                try await AsrModels.downloadAndLoad(to: folder, version: model, progressHandler: progress)
-            }
-            Diagnostics.log("model files loaded after \(ContinuousClock.now - started)")
-            let manager = AsrManager(config: .default)
-            try await manager.loadModels(models)
+            let manager = try await Task.detached(priority: .userInitiated) { [model, computeUnits] in
+                let configuration = AsrModels.defaultConfiguration()
+                configuration.computeUnits = computeUnits
+                let models = if present {
+                    try await AsrModels.load(from: folder, configuration: configuration, version: model, progressHandler: progress)
+                } else {
+                    try await AsrModels.downloadAndLoad(to: folder, configuration: configuration, version: model, progressHandler: progress)
+                }
+                Diagnostics.log("model files loaded after \(ContinuousClock.now - started)")
+                let manager = AsrManager(config: .default)
+                try await manager.loadModels(models)
+                return manager
+            }.value
             state = .ready
             Diagnostics.log("model ready after \(ContinuousClock.now - started), \(os_proc_available_memory() / 1_000_000) MB left")
             return manager
@@ -350,16 +369,20 @@ final class SpeechEngine {
         }
     }
 
-    private static func loadBoosting(_ terms: [String], downloading: Bool) async -> VocabularyBoostingSession? {
-        guard !terms.isEmpty else { return nil }
+    private static func loadBoosting(_ terms: [String], model: VocabularyModel, computeUnits: MLComputeUnits) async -> VocabularyBoostingSession? {
+        guard !terms.isEmpty, model != .off else { return nil }
         let folder = AppGroup.models.appending(path: Repo.parakeetCtc110m.folderName)
-        guard downloading || CtcModels.modelsExist(at: folder) else {
+        guard model == .download || CtcModels.modelsExist(at: folder) else {
             Diagnostics.log("vocabulary model not downloaded yet")
             return nil
         }
         let started = ContinuousClock.now
         do {
-            let ctc = try await CtcModels.downloadAndLoad(to: folder)
+            let ctc = if computeUnits == .cpuOnly, CtcModels.modelsExist(at: folder) {
+                try loadCtcOnCpu(from: folder)
+            } else {
+                try await CtcModels.downloadAndLoad(to: folder)
+            }
             let vocabulary = CustomVocabularyContext(terms: terms.map { CustomVocabularyTerm(text: $0) })
             let session = try await VocabularyBoostingSession(vocabulary: vocabulary, ctcModels: ctc)
             Diagnostics.log("vocabulary ready after \(ContinuousClock.now - started)")
@@ -368,6 +391,19 @@ final class SpeechEngine {
             Diagnostics.log("vocabulary failed: \(Diagnostics.describe(error))")
             return nil
         }
+    }
+
+    private static func loadCtcOnCpu(from folder: URL) throws -> CtcModels {
+        let configuration = MLModelConfiguration()
+        configuration.computeUnits = .cpuOnly
+        let tokens = try JSONSerialization.jsonObject(with: Data(contentsOf: folder.appending(path: "vocab.json"))) as? [String: String] ?? [:]
+        return CtcModels(
+            melSpectrogram: try MLModel(contentsOf: folder.appending(path: "MelSpectrogram.mlmodelc"), configuration: configuration),
+            encoder: try MLModel(contentsOf: folder.appending(path: "AudioEncoder.mlmodelc"), configuration: configuration),
+            configuration: configuration,
+            vocabulary: Dictionary(uniqueKeysWithValues: tokens.compactMap { key, value in Int(key).map { ($0, value) } }),
+            directory: folder
+        )
     }
 
     private static func recognize(_ audio: [Float], with manager: AsrManager, boosting: VocabularyBoostingSession?) async throws -> String {

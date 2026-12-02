@@ -3,11 +3,16 @@ import Observation
 
 @MainActor
 @Observable
-final class MessagesDictation {
+final class LiveDictation {
     enum Phase {
         case idle
         case listening
         case finishing
+    }
+
+    enum Delivery {
+        case whenFinished
+        case asSpoken
     }
 
     private(set) var phase: Phase = .idle
@@ -16,8 +21,16 @@ final class MessagesDictation {
     private(set) var transcript = ""
 
     @ObservationIgnored var insert: (String) -> Void = { _ in }
-    @ObservationIgnored private let engine = SpeechEngine(model: .tdtCtc110m, downloadsVocabularyModel: false)
+    @ObservationIgnored private let delivery: Delivery
+    @ObservationIgnored private let makeSource: () -> AudioSource
+    @ObservationIgnored private let engine: SpeechEngine
     @ObservationIgnored private var writer: Task<Void, Never>?
+
+    init(delivery: Delivery, engine: SpeechEngine, source makeSource: @escaping () -> AudioSource) {
+        self.delivery = delivery
+        self.engine = engine
+        self.makeSource = makeSource
+    }
 
     var modelState: SpeechEngine.ModelState { engine.state }
 
@@ -37,9 +50,6 @@ final class MessagesDictation {
         guard phase == .idle else { return }
         errorMessage = nil
         transcript = ""
-        if AVAudioApplication.shared.recordPermission == .undetermined {
-            _ = await AVAudioApplication.requestRecordPermission()
-        }
         Diagnostics.log("start: model \(engine.state)")
         phase = .listening
         guard let chunks = await listenWithRetries() else {
@@ -51,6 +61,7 @@ final class MessagesDictation {
                 guard let self else { return }
                 let words = chunk.trimmingCharacters(in: .whitespaces)
                 transcript = transcript.isEmpty ? words : transcript + " " + words
+                if delivery == .asSpoken { insert(words) }
             }
         }
     }
@@ -62,12 +73,18 @@ final class MessagesDictation {
         await engine.finishLive()
         await writer?.value
         writer = nil
-        if !transcript.isEmpty {
+        if delivery == .whenFinished, !transcript.isEmpty {
             insert(transcript)
-            Diagnostics.log("inserted \(transcript.split(separator: " ").count) words")
         }
+        Diagnostics.log("finished with \(transcript.split(separator: " ").count) words")
         transcript = ""
         phase = .idle
+    }
+
+    func fail(_ message: String) async {
+        guard phase == .listening else { return }
+        errorMessage = message
+        await stop()
     }
 
     func cancel() {
@@ -96,7 +113,7 @@ final class MessagesDictation {
     }
 
     private func source() -> AudioSource {
-        guard let name = Preferences.store.string(forKey: Preferences.drawerTestAudio) else { return MicrophoneSource() }
+        guard let name = Preferences.store.string(forKey: Preferences.drawerTestAudio) else { return makeSource() }
         Diagnostics.log("using test audio \(name)")
         return FileSource(url: AppGroup.container.appending(path: name)) { @MainActor [weak self] in
             await self?.stop()
