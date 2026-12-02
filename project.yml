@@ -101,6 +101,20 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         BUNDLE_LOADER: $(TEST_HOST)
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/Murmur.app/Murmur
+  MurmurUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - UITests
+    dependencies:
+      - target: Murmur
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Murmur
+        SWIFT_VERSION: "5.0"
+        PRODUCT_BUNDLE_IDENTIFIER: com.theovelikov.murmur.uitests
+        "PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]": Murmur UITests Dev
 schemes:
   Murmur:
     build:
@@ -109,3 +123,4 @@ schemes:
     test:
       targets:
         - MurmurTests
+        - MurmurUITests

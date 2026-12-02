@@ -4,22 +4,28 @@ struct MessagesView: View {
     let dictation: MessagesDictation
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
+        VStack(spacing: 8) {
+            notice
+                .font(.footnote)
+                .foregroundStyle(.white.opacity(0.8))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(dictation.transcript)
+                .font(.title3)
+                .foregroundStyle(.white)
+                .lineLimit(3)
+                .truncationMode(.head)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Spacer(minLength: 0)
             VoiceStrands(phase: dictation.phase, level: dictation.level)
-                .frame(height: 140)
-            VStack {
-                notice
-                    .font(.footnote)
-                    .foregroundStyle(.white.opacity(0.8))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Spacer()
-                Text(hint)
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.45))
-            }
-            .padding(16)
+                .frame(height: 110)
+                .padding(.horizontal, -16)
+            Spacer(minLength: 0)
+            Text(hint)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(.white.opacity(0.45))
         }
+        .padding(16)
+        .background(Color.black.ignoresSafeArea())
         .contentShape(Rectangle())
         .onTapGesture {
             Task { await dictation.toggle() }
@@ -43,10 +49,12 @@ struct MessagesView: View {
         switch dictation.modelState {
         case .downloading(let fraction):
             ProgressView(value: fraction) { Text("Downloading the speech model, one time only") }
-                .tint(.pink)
-        case .failed(let reason):
-            Text("Speech model failed to load: \(reason)")
-        case .idle, .loading, .ready:
+                .tint(.white)
+        case .failed:
+            Text("The speech model couldn't download. Check your connection, then close and reopen Murmur here.")
+        case .loading:
+            Text(dictation.errorMessage ?? "Loading the speech model. Keep talking, your words will catch up.")
+        case .idle, .ready:
             if let error = dictation.errorMessage {
                 Text(error)
             }

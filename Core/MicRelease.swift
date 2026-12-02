@@ -1,17 +1,41 @@
 import Foundation
 
 enum MicRelease {
-    private static let name = "com.theovelikov.murmur.release-mic"
-    @MainActor private static var handler: (() -> Void)?
+    enum Holder: String {
+        case app
+        case drawer
 
-    static func request() {
-        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName(name as CFString), nil, nil, true)
+        var notification: CFString { "com.theovelikov.murmur.release-mic.\(rawValue)" as CFString }
     }
 
-    @MainActor static func observe(_ handler: @escaping () -> Void) {
+    @MainActor private static var handler: (() -> Void)?
+
+    static func request(_ holder: Holder) {
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName(holder.notification), nil, nil, true)
+    }
+
+    @MainActor static func observe(as holder: Holder, _ handler: @escaping () -> Void) {
         self.handler = handler
         CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
             Task { @MainActor in MicRelease.handler?() }
-        }, name as CFString, nil, .deliverImmediately)
+        }, holder.notification, nil, .deliverImmediately)
+    }
+
+    @MainActor static func start<T>(releasing other: Holder, while keepTrying: () -> Bool = { true }, _ attempt: () throws -> T) async throws -> T {
+        let deadline = ContinuousClock.now + .seconds(3)
+        while true {
+            do {
+                return try attempt()
+            } catch AudioSourceError.microphoneDenied {
+                throw AudioSourceError.microphoneDenied
+            } catch {
+                guard ContinuousClock.now < deadline, keepTrying() else {
+                    Diagnostics.log("microphone start gave up: \(Diagnostics.describe(error))")
+                    throw AudioSourceError.microphoneBusy
+                }
+                request(other)
+                try await Task.sleep(for: .milliseconds(150))
+            }
+        }
     }
 }

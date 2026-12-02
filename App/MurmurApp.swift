@@ -19,11 +19,31 @@ struct MurmurApp: App {
                 }
             }
         }
+        if let test = UserDefaults.standard.string(forKey: "MURMUR_DRAWER_TEST") {
+            Self.prepareDrawerTest(test)
+        }
         controller.warmUp()
         LiveActivity.endLeftovers()
-        MicRelease.observe {
+        MicRelease.observe(as: .app) {
             guard controller.isRecording else { return }
             Task { await controller.stop() }
+        }
+    }
+
+    private static func prepareDrawerTest(_ name: String) {
+        guard name != "off" else {
+            Preferences.store.removeObject(forKey: Preferences.drawerTestAudio)
+            Diagnostics.log("drawer test off")
+            return
+        }
+        let target = AppGroup.container.appending(path: name)
+        try? FileManager.default.removeItem(at: target)
+        do {
+            try FileManager.default.copyItem(at: URL.documentsDirectory.appending(path: name), to: target)
+            Preferences.store.set(name, forKey: Preferences.drawerTestAudio)
+            Diagnostics.log("drawer test audio ready: \(name)")
+        } catch {
+            Diagnostics.log("drawer test copy failed: \(Diagnostics.describe(error))")
         }
     }
 

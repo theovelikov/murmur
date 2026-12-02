@@ -57,12 +57,13 @@ final class DictationController {
         current = nil
         startedAt = .now
         do {
-            let source = makeSource()
-            if source is MicrophoneSource, AVAudioApplication.shared.recordPermission == .undetermined {
+            if AVAudioApplication.shared.recordPermission == .undetermined {
                 _ = await AVAudioApplication.requestRecordPermission()
             }
-            let stream = try engine.start(source: source, vocabulary: Preferences.terms) { [weak self] level in
-                Task { @MainActor in self?.level = level }
+            let stream = try await MicRelease.start(releasing: .drawer, while: { phase == .starting }) {
+                try engine.start(source: makeSource(), vocabulary: Preferences.terms) { [weak self] level in
+                    Task { @MainActor in self?.level = level }
+                }
             }
             phase = .listening
             updates = Task { [weak self] in

@@ -12,11 +12,13 @@ protocol AudioSource: AnyObject {
 enum AudioSourceError: LocalizedError {
     case noConverter
     case microphoneDenied
+    case microphoneBusy
 
     var errorDescription: String? {
         switch self {
         case .noConverter: "This microphone's audio format isn't supported."
         case .microphoneDenied: "Murmur needs microphone access. Turn it on in Settings."
+        case .microphoneBusy: "The microphone is busy. End any call or recording in another app, then tap again."
         }
     }
 }
@@ -66,15 +68,31 @@ final class MicrophoneSource: AudioSource {
 
     func start(format: AVAudioFormat, onBuffer: @escaping BufferSink, onLevel: @escaping LevelSink) throws {
         guard AVAudioApplication.shared.recordPermission != .denied else { throw AudioSourceError.microphoneDenied }
-        let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playAndRecord, mode: .default, options: [.duckOthers, .allowBluetoothHFP, .defaultToSpeaker])
-        try session.setActive(true)
+        try Self.activateSession()
         let input = engine.inputNode
         let inputFormat = input.outputFormat(forBus: 0)
         let converter = try BufferConverter(from: inputFormat, to: format)
         input.installTap(onBus: 0, bufferSize: 1024, format: inputFormat, block: Self.tap(converter, onBuffer, onLevel))
         engine.prepare()
-        try engine.start()
+        do {
+            try engine.start()
+        } catch {
+            Diagnostics.log("engine start failed: \(Diagnostics.describe(error))")
+            stop()
+            throw error
+        }
+        Diagnostics.log("microphone running at \(inputFormat.sampleRate) Hz")
+    }
+
+    private static func activateSession() throws {
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playAndRecord, mode: .default, options: [.duckOthers, .allowBluetoothHFP, .defaultToSpeaker])
+            try session.setActive(true)
+        } catch {
+            Diagnostics.log("session failed: \(Diagnostics.describe(error))")
+            throw error
+        }
     }
 
     func stop() {

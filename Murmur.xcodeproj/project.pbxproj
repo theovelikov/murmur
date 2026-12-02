@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		0AA70604A7FA90BBE5628903 /* MurmurWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B2B2502E843CAAC820FB528 /* MurmurWidgets.swift */; };
+		0EB3EE25AC41151E09B0058A /* DrawerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AD66B999A737B16A6EB58D7 /* DrawerTests.swift */; };
 		0FE6304BDDA96A12C6166C81 /* PauseDetectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10D6ED954E6B2374F5CC6205 /* PauseDetectorTests.swift */; };
 		178252855BB487152DDD4273 /* DictationRemote.swift in Sources */ = {isa = PBXBuildFile; fileRef = A740A738195AD653AE07E549 /* DictationRemote.swift */; };
 		17894379799F6806818A3D7D /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = 688110F3A70FCA28006CF275 /* FluidAudio */; };
@@ -16,6 +17,7 @@
 		2D09154E5B34B70A86A29361 /* SpeechEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 631965BAA43FDF17E85D7F57 /* SpeechEngine.swift */; };
 		2EC29F4D0E4F3E9A577F1DFE /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31985D17A48C0DE2D931F5F7 /* SettingsView.swift */; };
 		417626F618203C1AF22DE8F5 /* DeveloperTerms.txt in Resources */ = {isa = PBXBuildFile; fileRef = 0CADAA56D1B7DB66DC0CA458 /* DeveloperTerms.txt */; };
+		566163E2DA515182FB0A1ADA /* Diagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BDF254D90B64A47D1DA0D1B /* Diagnostics.swift */; };
 		566C2DBFED050BF555B97155 /* MessagesViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 556D2D403D6137C335E19C76 /* MessagesViewController.swift */; };
 		5F740CCED4F0259425208416 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5757C9F685EAA73D0EC05A31 /* ContentView.swift */; };
 		65188A3884248B8E693D4C07 /* MurmurApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0ECA7A49FA6CC38D2A7F639 /* MurmurApp.swift */; };
@@ -36,6 +38,7 @@
 		BD57888CD230119CCCF2D205 /* DictationActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EC3D794C5E4371336F3F5A6 /* DictationActivity.swift */; };
 		BEA1C88DB0C62CFBF29A8FA7 /* MessagesDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A9C256ED29454D394A5089 /* MessagesDictation.swift */; };
 		CCA6160297EC5A1677B8106D /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = 428C87E32996A89D6D2D668E /* FluidAudio */; };
+		CEF0439D8487F700D459C377 /* Diagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BDF254D90B64A47D1DA0D1B /* Diagnostics.swift */; };
 		D05BA6561228C2BE6D1D1F7E /* DictationController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E373DEB2E1594E80C613639 /* DictationController.swift */; };
 		D0B4A1D6595E4EAA2A90685A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EEB634B372D2D79E8FE7C95F /* Assets.xcassets */; };
 		DB3C2D37437798C2C3C7406A /* DeveloperTerms.txt in Resources */ = {isa = PBXBuildFile; fileRef = 0CADAA56D1B7DB66DC0CA458 /* DeveloperTerms.txt */; };
@@ -46,6 +49,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		70F5440E212733BDCCA793F8 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 212C51E196E4C5F2E057C421 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 42F900FA13D760CB89CF4141;
+			remoteInfo = Murmur;
+		};
 		97504B7A5ABE670D2B017F78 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 212C51E196E4C5F2E057C421 /* Project object */;
@@ -99,6 +109,9 @@
 		5E373DEB2E1594E80C613639 /* DictationController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationController.swift; sourceTree = "<group>"; };
 		631965BAA43FDF17E85D7F57 /* SpeechEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechEngine.swift; sourceTree = "<group>"; };
 		7975B19571B7CA7BB68B517D /* Preferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Preferences.swift; sourceTree = "<group>"; };
+		926BF4031929FC88E4528B28 /* MurmurUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MurmurUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		9AD66B999A737B16A6EB58D7 /* DrawerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrawerTests.swift; sourceTree = "<group>"; };
+		9BDF254D90B64A47D1DA0D1B /* Diagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diagnostics.swift; sourceTree = "<group>"; };
 		9CB597CE146357315E2CB619 /* Dictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dictation.swift; sourceTree = "<group>"; };
 		A3D817207AECE1EFD3D50752 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		A531C4839AD8563DE42355DA /* MicRelease.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MicRelease.swift; sourceTree = "<group>"; };
@@ -145,6 +158,7 @@
 				C834EC374C4A986C47F46292 /* Murmur.app */,
 				D72C46F9D755BE5116683476 /* MurmurMessages.appex */,
 				1EC05706BDDF617F2CBF12AD /* MurmurTests.xctest */,
+				926BF4031929FC88E4528B28 /* MurmurUITests.xctest */,
 				BC46683E71A8D32F7DD1E8A5 /* MurmurWidgets.appex */,
 			);
 			name = Products;
@@ -183,6 +197,7 @@
 				B4576849628ABC43DAD28313 /* AudioSource.swift */,
 				C29652CC6C049505AC41FCCE /* Cleanup.swift */,
 				0CADAA56D1B7DB66DC0CA458 /* DeveloperTerms.txt */,
+				9BDF254D90B64A47D1DA0D1B /* Diagnostics.swift */,
 				09EECCE3471D77C8F94440D6 /* Keychain.swift */,
 				A531C4839AD8563DE42355DA /* MicRelease.swift */,
 				A85414B0AD22F7BE4C45F892 /* Polisher.swift */,
@@ -200,6 +215,7 @@
 				D40F3219771F28A876493F75 /* Messages */,
 				2DB434EEFB0EF7330B954FCE /* Shared */,
 				1482E923FA6F4B490BA9C727 /* Tests */,
+				FDD55D84DAFB98597FC0D565 /* UITests */,
 				07CD1713B29008067D8A053C /* Widgets */,
 				001444262D284F2CB5040E1E /* Products */,
 			);
@@ -231,6 +247,14 @@
 				ECFC42FC7BA511B1EC780DC4 /* MurmurMessages.entitlements */,
 			);
 			path = Messages;
+			sourceTree = "<group>";
+		};
+		FDD55D84DAFB98597FC0D565 /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				9AD66B999A737B16A6EB58D7 /* DrawerTests.swift */,
+			);
+			path = UITests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -273,6 +297,24 @@
 			productName = MurmurTests;
 			productReference = 1EC05706BDDF617F2CBF12AD /* MurmurTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		3C3FBEB6F5E6996F18F6BF09 /* MurmurUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D629F89678A242ED2D045020 /* Build configuration list for PBXNativeTarget "MurmurUITests" */;
+			buildPhases = (
+				9155E70FF6B6634EB5DADFDD /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A7C997EEC7657918B964AC0C /* PBXTargetDependency */,
+			);
+			name = MurmurUITests;
+			packageProductDependencies = (
+			);
+			productName = MurmurUITests;
+			productReference = 926BF4031929FC88E4528B28 /* MurmurUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 		42F900FA13D760CB89CF4141 /* Murmur */ = {
 			isa = PBXNativeTarget;
@@ -331,6 +373,11 @@
 						DevelopmentTeam = 34CC6R646C;
 						ProvisioningStyle = Manual;
 					};
+					3C3FBEB6F5E6996F18F6BF09 = {
+						DevelopmentTeam = 34CC6R646C;
+						ProvisioningStyle = Manual;
+						TestTargetID = 42F900FA13D760CB89CF4141;
+					};
 					42F900FA13D760CB89CF4141 = {
 						DevelopmentTeam = 34CC6R646C;
 						ProvisioningStyle = Manual;
@@ -362,6 +409,7 @@
 				1295C9DFE0F5569243F8DBB1 /* MurmurMessages */,
 				9EC54F1E2A7A82B701F92990 /* MurmurWidgets */,
 				20EFC0E04F507A87E4831E0B /* MurmurTests */,
+				3C3FBEB6F5E6996F18F6BF09 /* MurmurUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -394,6 +442,7 @@
 			files = (
 				A21CE85028FF8F6BBD50C63E /* AudioSource.swift in Sources */,
 				882B8EB339679DFA517D4403 /* Cleanup.swift in Sources */,
+				CEF0439D8487F700D459C377 /* Diagnostics.swift in Sources */,
 				7F85AAD97BE2FC187A3E21FF /* Keychain.swift in Sources */,
 				BEA1C88DB0C62CFBF29A8FA7 /* MessagesDictation.swift in Sources */,
 				BD2E62BCB3E19F6464543ACB /* MessagesView.swift in Sources */,
@@ -412,6 +461,7 @@
 				8787776245FB235013CAACC1 /* AudioSource.swift in Sources */,
 				84097AE8EE027219ED7202E5 /* Cleanup.swift in Sources */,
 				5F740CCED4F0259425208416 /* ContentView.swift in Sources */,
+				566163E2DA515182FB0A1ADA /* Diagnostics.swift in Sources */,
 				E75AFB4769909E3D6549093D /* Dictation.swift in Sources */,
 				B8FF96A61062348633CFBF07 /* DictationActivity.swift in Sources */,
 				D05BA6561228C2BE6D1D1F7E /* DictationController.swift in Sources */,
@@ -432,6 +482,14 @@
 				BD57888CD230119CCCF2D205 /* DictationActivity.swift in Sources */,
 				178252855BB487152DDD4273 /* DictationRemote.swift in Sources */,
 				0AA70604A7FA90BBE5628903 /* MurmurWidgets.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9155E70FF6B6634EB5DADFDD /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0EB3EE25AC41151E09B0058A /* DrawerTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -462,9 +520,33 @@
 			target = 42F900FA13D760CB89CF4141 /* Murmur */;
 			targetProxy = 9AB8BC0B749AEA76FA6404A8 /* PBXContainerItemProxy */;
 		};
+		A7C997EEC7657918B964AC0C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 42F900FA13D760CB89CF4141 /* Murmur */;
+			targetProxy = 70F5440E212733BDCCA793F8 /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		0A655CEF795899F150E2F8B8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.theovelikov.murmur.uitests;
+				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "Murmur UITests Dev";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Murmur;
+			};
+			name = Debug;
+		};
 		355F4A46252484FA15A00B8B /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -718,6 +800,25 @@
 			};
 			name = Debug;
 		};
+		F9FD799C1C5E39CF299E0178 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.theovelikov.murmur.uitests;
+				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "Murmur UITests Dev";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Murmur;
+			};
+			name = Release;
+		};
 		FF351BEB5F055629B5209AFB /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -769,6 +870,15 @@
 			buildConfigurations = (
 				CD9AB829B5233A7B770568EE /* Debug */,
 				9191DF2C32DAEF5A429C8A63 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		D629F89678A242ED2D045020 /* Build configuration list for PBXNativeTarget "MurmurUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0A655CEF795899F150E2F8B8 /* Debug */,
+				F9FD799C1C5E39CF299E0178 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

@@ -15,6 +15,7 @@ enum AppGroup {
 enum Preferences {
     nonisolated(unsafe) static let store = UserDefaults(suiteName: AppGroup.id) ?? .standard
     static let autoStart = "autoStart"
+    static let drawerTestAudio = "drawerTestAudio"
     static let polish = "polish"
     static let vocabulary = "vocabulary"
 
