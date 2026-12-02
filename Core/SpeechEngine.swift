@@ -369,7 +369,7 @@ final class SpeechEngine {
         }
     }
 
-    private static func loadBoosting(_ terms: [String], model: VocabularyModel, computeUnits: MLComputeUnits) async -> VocabularyBoostingSession? {
+    @concurrent nonisolated private static func loadBoosting(_ terms: [String], model: VocabularyModel, computeUnits: MLComputeUnits) async -> VocabularyBoostingSession? {
         guard !terms.isEmpty, model != .off else { return nil }
         let folder = AppGroup.models.appending(path: Repo.parakeetCtc110m.folderName)
         guard model == .download || CtcModels.modelsExist(at: folder) else {
@@ -393,7 +393,7 @@ final class SpeechEngine {
         }
     }
 
-    private static func loadCtcOnCpu(from folder: URL) throws -> CtcModels {
+    nonisolated private static func loadCtcOnCpu(from folder: URL) throws -> CtcModels {
         let configuration = MLModelConfiguration()
         configuration.computeUnits = .cpuOnly
         let tokens = try JSONSerialization.jsonObject(with: Data(contentsOf: folder.appending(path: "vocab.json"))) as? [String: String] ?? [:]

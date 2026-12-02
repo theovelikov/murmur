@@ -25,6 +25,7 @@ final class LiveDictation {
     @ObservationIgnored private let makeSource: () -> AudioSource
     @ObservationIgnored private let engine: SpeechEngine
     @ObservationIgnored private var writer: Task<Void, Never>?
+    @ObservationIgnored private var finishing: Task<Void, Never>?
 
     init(delivery: Delivery, engine: SpeechEngine, source makeSource: @escaping () -> AudioSource) {
         self.delivery = delivery
@@ -47,6 +48,7 @@ final class LiveDictation {
     }
 
     func start() async {
+        await finishing?.value
         guard phase == .idle else { return }
         errorMessage = nil
         transcript = ""
@@ -70,6 +72,13 @@ final class LiveDictation {
         guard phase == .listening else { return }
         phase = .finishing
         level = 0
+        let work = Task { await finish() }
+        finishing = work
+        await work.value
+        finishing = nil
+    }
+
+    private func finish() async {
         await engine.finishLive()
         await writer?.value
         writer = nil
