@@ -74,7 +74,7 @@ final class KeyboardViewController: UIInputViewController {
     private func type(_ words: String) {
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
         let needsSpace = before.last.map { !$0.isWhitespace } ?? false
-        let startsSentence = before.trimmingCharacters(in: .whitespacesAndNewlines).last.map { ".!?".contains($0) } ?? true
+        let startsSentence = before.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"'”’)]"))).last.map { ".!?".contains($0) } ?? true
         let text = startsSentence ? words.prefix(1).uppercased() + words.dropFirst() : words
         textDocumentProxy.insertText(needsSpace ? " " + text : text)
     }
