@@ -289,7 +289,8 @@ final class SpeechEngine {
         Self.capCompiledModelCache()
         let folder = AppGroup.models.appending(path: "parakeet")
         let present = AsrModels.modelsExist(at: folder, version: model)
-        guard present || downloadsModel else {
+        let ctcHead = AppGroup.models.appending(path: Repo.parakeetCtc110m.folderName).appending(path: "CtcHead.mlmodelc")
+        guard downloadsModel || present && FileManager.default.fileExists(atPath: ctcHead.path) else {
             let reason = "Open the Murmur app and keep it open until the speech model finishes downloading, then switch back to this keyboard."
             Diagnostics.log("model \(model) not downloaded yet, waiting for the app")
             state = .failed(reason)
