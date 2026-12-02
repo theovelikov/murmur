@@ -1,0 +1,125 @@
+Anthropic
+Claude
+Claude Code
+Codex
+OpenAI
+ChatGPT
+JSON
+YAML
+TOML
+HTML
+SQLite
+Postgres
+PostgreSQL
+MySQL
+MongoDB
+Redis
+Supabase
+Firebase
+Prisma
+Drizzle
+Turso
+GraphQL
+tRPC
+gRPC
+WebSocket
+OAuth
+TypeScript
+JavaScript
+Node.js
+Next.js
+React Native
+React Query
+useEffect
+useState
+useMemo
+useCallback
+useRef
+Vite
+webpack
+ESLint
+Prettier
+Tailwind
+shadcn
+Zod
+npm
+pnpm
+ts-node
+.nvmrc
+lockfile
+monorepo
+Turborepo
+Vercel
+Netlify
+Cloudflare
+AWS
+Docker
+Kubernetes
+kubectl
+CrashLoopBackOff
+nginx
+Tailscale
+SSH
+systemd
+launchd
+plist
+stdout
+stderr
+regex
+env var
+localhost
+GitHub
+GitHub Actions
+pull request
+rebase
+fixup
+force push
+cargo
+Tokio
+serde
+mutex
+Python
+pytest
+SwiftUI
+SwiftData
+Xcode
+TestFlight
+Core ML
+Neural Engine
+Keychain
+Observable
+Playwright
+Grafana
+Prometheus
+Polymarket
+backtest
+embeddings
+cosine similarity
+Kafka
+Terraform
+Ubuntu
+macOS
+iOS
+VS Code
+tmux
+zsh
+Homebrew
+WebAssembly
+WASM
+Tauri
+Jira
+Datadog
+OpenTelemetry
+LangChain
+Hugging Face
+PyTorch
+CUDA
+Parakeet
+FastAPI
+Django
+Laravel
+Svelte
+SvelteKit
+Nuxt
+Storybook
+Vitest
