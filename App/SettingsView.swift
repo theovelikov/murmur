@@ -2,9 +2,9 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
-    @AppStorage(Preferences.autoStart) private var autoStart = true
-    @AppStorage(Preferences.polish) private var polish = true
-    @AppStorage(Preferences.vocabulary) private var vocabulary = ""
+    @AppStorage(Preferences.autoStart, store: Preferences.store) private var autoStart = true
+    @AppStorage(Preferences.polish, store: Preferences.store) private var polish = true
+    @AppStorage(Preferences.vocabulary, store: Preferences.store) private var vocabulary = ""
     @State private var apiKey = Keychain.apiKey ?? ""
 
     var body: some View {

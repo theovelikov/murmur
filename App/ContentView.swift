@@ -4,7 +4,7 @@ import SwiftUI
 struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.modelContext) private var modelContext
-    @AppStorage(Preferences.autoStart) private var autoStart = true
+    @AppStorage(Preferences.autoStart, store: Preferences.store) private var autoStart = true
     @Query(sort: \Dictation.createdAt, order: .reverse) private var history: [Dictation]
     @State private var showSettings = false
     @State private var toast: String?

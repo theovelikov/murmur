@@ -9,7 +9,8 @@ settings:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
-    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: Apple Development
     DEVELOPMENT_TEAM: 34CC6R646C
     TARGETED_DEVICE_FAMILY: "1"
 packages:
@@ -23,12 +24,19 @@ targets:
     sources:
       - App
       - Shared
+      - Core
     dependencies:
       - target: MurmurWidgets
+      - target: MurmurMessages
       - package: FluidAudio
+    entitlements:
+      path: App/Murmur.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.theovelikov.murmur]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.theovelikov.murmur
+        "PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]": Murmur Dev
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: App/Info.plist
@@ -40,6 +48,31 @@ targets:
         UIBackgroundModes: [audio]
         NSSupportsLiveActivities: true
         NSMicrophoneUsageDescription: Murmur listens while you dictate and turns your speech into text on this iPhone.
+  MurmurMessages:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Messages
+      - Core
+    dependencies:
+      - package: FluidAudio
+    entitlements:
+      path: Messages/MurmurMessages.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.theovelikov.murmur]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.theovelikov.murmur.messages
+        "PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]": Murmur Messages Dev
+        ASSETCATALOG_COMPILER_APPICON_NAME: iMessage App Icon
+    info:
+      path: Messages/Info.plist
+      properties:
+        CFBundleDisplayName: Murmur
+        NSMicrophoneUsageDescription: Murmur listens while you dictate and types your words into the message.
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.message-payload-provider
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).MessagesViewController
   MurmurWidgets:
     type: app-extension
     platform: iOS
@@ -49,6 +82,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.theovelikov.murmur.widgets
+        "PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]": Murmur Widgets Dev
     info:
       path: Widgets/Info.plist
       properties:

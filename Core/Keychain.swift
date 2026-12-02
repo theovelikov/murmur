@@ -5,7 +5,11 @@ enum Keychain {
     private static let account = "anthropic-api-key"
 
     private static var query: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: account]
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: account,
+            kSecAttrAccessGroup as String: AppGroup.id,
+        ]
     }
 
     static var apiKey: String? {

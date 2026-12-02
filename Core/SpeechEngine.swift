@@ -15,6 +15,53 @@ final class SampleBuffer: Sendable {
     func snapshot() -> [Float] {
         samples.withLock { $0 }
     }
+
+    var count: Int {
+        samples.withLock { $0.count }
+    }
+
+    func slice(_ range: Range<Int>) -> [Float] {
+        samples.withLock { Array($0[range]) }
+    }
+}
+
+struct PauseDetector {
+    static let window = 1_600
+    private static let pauseWindows = 6
+    private static let floorWindows = 50
+    private static let longestPhrase = 16_000 * 25
+
+    private var scanned = 0
+    private var recent: [Float] = []
+    private var heardSpeech = false
+    private var quietWindows = 0
+
+    mutating func nextCut(in samples: SampleBuffer, after committed: Int) -> Int? {
+        let end = samples.count
+        while scanned + Self.window <= end {
+            let level = Self.rms(samples.slice(scanned..<scanned + Self.window))
+            scanned += Self.window
+            recent.append(level)
+            if recent.count > Self.floorWindows { recent.removeFirst() }
+            let floor = recent.min() ?? level
+            if level > max(floor * 3, 0.003) {
+                heardSpeech = true
+                quietWindows = 0
+            } else {
+                quietWindows += 1
+            }
+            if heardSpeech && quietWindows >= Self.pauseWindows || scanned - committed >= Self.longestPhrase {
+                heardSpeech = false
+                quietWindows = 0
+                return scanned
+            }
+        }
+        return nil
+    }
+
+    private static func rms(_ audio: [Float]) -> Float {
+        (audio.reduce(0) { $0 + $1 * $1 } / Float(audio.count)).squareRoot()
+    }
 }
 
 enum SpeechEngineError: LocalizedError {
@@ -24,6 +71,29 @@ enum SpeechEngineError: LocalizedError {
         switch self {
         case .modelUnavailable(let reason): "The speech model isn't ready: \(reason)"
         }
+    }
+}
+
+struct LiveWords {
+    private var inserted = 0
+    private var previous: [String] = []
+
+    mutating func update(_ text: String, final: Bool) -> String? {
+        let words = text.split(separator: " ").map(String.init)
+        let stable = final ? words.count : max(0, min(Self.agreement(previous, words), words.count - 1))
+        previous = words
+        guard stable > inserted else { return nil }
+        let chunk = words[inserted..<stable].joined(separator: " ")
+        inserted = stable
+        return chunk + " "
+    }
+
+    private static func agreement(_ a: [String], _ b: [String]) -> Int {
+        zip(a, b).prefix { normalized($0) == normalized($1) }.count
+    }
+
+    private static func normalized(_ word: String) -> String {
+        word.lowercased().filter { $0.isLetter || $0.isNumber }
     }
 }
 
@@ -45,14 +115,17 @@ final class SpeechEngine {
     @ObservationIgnored private var boostedTerms: [String] = []
     @ObservationIgnored private var recording: Recording?
 
-    static let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
+    nonisolated static let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
     private static let minimumSamples = 4_800
+    private static let refreshSamples = 4_000
 
     private final class Recording {
         let samples = SampleBuffer()
         let reuse = BatchWindowReuseContext()
         let source: AudioSource
         var previews: Task<Void, Never>?
+        var live: Task<Void, Never>?
+        var finished = false
 
         init(source: AudioSource) {
             self.source = source
@@ -69,7 +142,7 @@ final class SpeechEngine {
         }
     }
 
-    func start(source: AudioSource, vocabulary: [String], onLevel: @escaping LevelSink) throws -> AsyncStream<String> {
+    func start(source: AudioSource, vocabulary: [String], previews showsPreviews: Bool = true, onLevel: @escaping LevelSink) throws -> AsyncStream<String> {
         warmUp(vocabulary: vocabulary)
         let recording = Recording(source: source)
         let samples = recording.samples
@@ -77,6 +150,10 @@ final class SpeechEngine {
         try source.start(format: Self.format, onBuffer: { samples.append($0) }, onLevel: onLevel)
         self.recording = recording
         let (previews, continuation) = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        guard showsPreviews else {
+            continuation.finish()
+            return previews
+        }
         let recognizer = recognizer
         recording.previews = Task {
             defer { continuation.finish() }
@@ -93,6 +170,56 @@ final class SpeechEngine {
             }
         }
         return previews
+    }
+
+    func startLive(source: AudioSource, vocabulary: [String], onLevel: @escaping LevelSink) throws -> AsyncStream<String> {
+        warmUp(vocabulary: vocabulary)
+        let recording = Recording(source: source)
+        let samples = recording.samples
+        try source.start(format: Self.format, onBuffer: { samples.append($0) }, onLevel: onLevel)
+        self.recording = recording
+        let (chunks, continuation) = AsyncStream<String>.makeStream()
+        let recognizer = recognizer
+        let boosting = boosting
+        recording.live = Task {
+            defer { continuation.finish() }
+            guard let manager = try? await recognizer?.value else { return }
+            let booster = await boosting?.value
+            var detector = PauseDetector()
+            var words = LiveWords()
+            var phraseStart = 0
+            var heard = 0
+            while !Task.isCancelled {
+                let finished = recording.finished
+                let end = samples.count
+                let cut = detector.nextCut(in: samples, after: phraseStart) ?? (finished ? end : nil)
+                let phraseEnd = cut ?? end
+                if phraseEnd - phraseStart >= Self.minimumSamples, cut != nil || phraseEnd - heard >= Self.refreshSamples {
+                    heard = phraseEnd
+                    if let text = try? await Self.recognize(samples.slice(phraseStart..<phraseEnd), with: manager, boosting: booster),
+                       !Task.isCancelled,
+                       let chunk = words.update(text, final: cut != nil) {
+                        continuation.yield(chunk)
+                    }
+                }
+                if let cut {
+                    phraseStart = cut
+                    words = LiveWords()
+                    if finished { return }
+                    continue
+                }
+                try? await Task.sleep(for: .milliseconds(80))
+            }
+        }
+        return chunks
+    }
+
+    func finishLive() async {
+        guard let recording else { return }
+        self.recording = nil
+        recording.source.stop()
+        recording.finished = true
+        await recording.live?.value
     }
 
     func stop() async throws -> String {
@@ -119,13 +246,14 @@ final class SpeechEngine {
     func cancel() {
         recording?.source.stop()
         recording?.previews?.cancel()
+        recording?.live?.cancel()
         recording = nil
     }
 
     private func loadRecognizer() async throws -> AsrManager {
         state = .loading
         do {
-            let models = try await AsrModels.downloadAndLoad(version: .v2) { [weak self] progress in
+            let models = try await AsrModels.downloadAndLoad(to: AppGroup.models.appending(path: "parakeet"), version: .v2) { [weak self] progress in
                 Task { @MainActor in
                     guard let self, self.state != .ready else { return }
                     if case .downloading = progress.phase {
@@ -148,12 +276,20 @@ final class SpeechEngine {
     private static func loadBoosting(_ terms: [String]) async -> VocabularyBoostingSession? {
         guard !terms.isEmpty else { return nil }
         do {
-            let ctc = try await CtcModels.downloadAndLoad()
+            let ctc = try await CtcModels.downloadAndLoad(to: AppGroup.models.appending(path: "ctc"))
             let vocabulary = CustomVocabularyContext(terms: terms.map { CustomVocabularyTerm(text: $0) })
             return try await VocabularyBoostingSession(vocabulary: vocabulary, ctcModels: ctc)
         } catch {
             return nil
         }
+    }
+
+    private static func recognize(_ audio: [Float], with manager: AsrManager, boosting: VocabularyBoostingSession?) async throws -> String {
+        let result = try await transcribe(audio, with: manager, reuse: BatchWindowReuseContext())
+        guard let boosting,
+              let boosted = await boosting.rescore(text: result.text, tokenTimings: result.tokenTimings ?? [], audioSamples: audio)
+        else { return result.text }
+        return boosted.text
     }
 
     private static func transcribe(_ audio: [Float], with manager: AsrManager, reuse: BatchWindowReuseContext) async throws -> ASRResult {

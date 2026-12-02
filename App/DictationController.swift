@@ -29,11 +29,9 @@ final class DictationController {
     @ObservationIgnored var makeSource: () -> AudioSource = { MicrophoneSource() }
     @ObservationIgnored private let engine = SpeechEngine()
     @ObservationIgnored private let polisher = Polisher()
-    @ObservationIgnored private var activity: String?
     @ObservationIgnored private var updates: Task<Void, Never>?
     @ObservationIgnored private var startedAt = Date.now
     @ObservationIgnored private var stopRequested = false
-    @ObservationIgnored private var lastActivityText = Date.distantPast
 
     var isRecording: Bool { phase == .starting || phase == .listening }
     var modelState: SpeechEngine.ModelState { engine.state }
@@ -58,7 +56,6 @@ final class DictationController {
         errorMessage = nil
         current = nil
         startedAt = .now
-        activity = LiveActivity.start()
         do {
             let source = makeSource()
             if source is MicrophoneSource, AVAudioApplication.shared.recordPermission == .undetermined {
@@ -88,13 +85,11 @@ final class DictationController {
         phase = .finishing
         let stoppedAt = ContinuousClock.now
         let seconds = Date.now.timeIntervalSince(startedAt)
-        let activity = activity
-        self.activity = nil
         let raw: String
         do {
             raw = try await engine.stop()
         } catch {
-            fail(error, activity: activity)
+            fail(error)
             return
         }
         updates?.cancel()
@@ -102,7 +97,6 @@ final class DictationController {
         liveText = raw
         guard !raw.isEmpty else {
             phase = .idle
-            await LiveActivity.end(activity)
             return
         }
         UIPasteboard.general.string = raw
@@ -113,7 +107,6 @@ final class DictationController {
         try? container?.mainContext.save()
         current = dictation
         phase = .done
-        await LiveActivity.update(activity, .copied, raw)
 
         if Preferences.polishEnabled, let apiKey = Keychain.apiKey {
             polishing = dictation
@@ -125,19 +118,15 @@ final class DictationController {
                     UIPasteboard.general.string = polished
                     pasteboardChange = UIPasteboard.general.changeCount
                 }
-                await LiveActivity.update(activity, .polished, polished)
             }
             if polishing === dictation { polishing = nil }
         }
-        await LiveActivity.end(activity, after: 4)
     }
 
     func cancel() async {
         guard isRecording else { return }
         updates?.cancel()
         engine.cancel()
-        await LiveActivity.end(activity)
-        activity = nil
         level = 0
         liveText = ""
         phase = .idle
@@ -150,47 +139,24 @@ final class DictationController {
     private func show(_ preview: String) {
         guard phase == .listening else { return }
         liveText = preview
-        guard let activity, Date.now.timeIntervalSince(lastActivityText) > 1 else { return }
-        lastActivityText = .now
-        let tail = String(liveText.suffix(90))
-        Task { await LiveActivity.update(activity, .listening, tail) }
     }
 
-    private func fail(_ error: Error, activity: String? = nil) {
+    private func fail(_ error: Error) {
         let message = error.localizedDescription
         errorMessage = message
         phase = .idle
         level = 0
         updates?.cancel()
-        let activity = activity ?? self.activity
-        self.activity = nil
-        Task {
-            await LiveActivity.update(activity, .failed, message)
-            await LiveActivity.end(activity, after: 4)
-        }
     }
 }
 
 enum LiveActivity {
-    static func start() -> String? {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return nil }
-        let activity = try? Activity.request(
-            attributes: DictationActivity(),
-            content: .init(state: .init(phase: .listening, text: ""), staleDate: nil)
-        )
-        return activity?.id
-    }
-
-    static func update(_ id: String?, _ phase: DictationActivity.Phase, _ text: String) async {
-        await find(id)?.update(.init(state: .init(phase: phase, text: text), staleDate: nil))
-    }
-
-    static func end(_ id: String?, after seconds: Double = 0) async {
-        await find(id)?.end(nil, dismissalPolicy: seconds > 0 ? .after(.now + seconds) : .immediate)
-    }
-
-    private static func find(_ id: String?) -> Activity<DictationActivity>? {
-        Activity<DictationActivity>.activities.first { $0.id == id }
+    static func endLeftovers() {
+        Task {
+            for activity in Activity<DictationActivity>.activities {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+        }
     }
 }
 

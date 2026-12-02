@@ -20,6 +20,11 @@ struct MurmurApp: App {
             }
         }
         controller.warmUp()
+        LiveActivity.endLeftovers()
+        MicRelease.observe {
+            guard controller.isRecording else { return }
+            Task { await controller.stop() }
+        }
     }
 
     var body: some Scene {

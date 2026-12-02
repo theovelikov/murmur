@@ -29,12 +29,12 @@ struct Polisher {
         let stop_reason: String?
     }
 
-    func polish(_ raw: String, vocabulary: [String], apiKey: String) async -> String? {
+    func polish(_ raw: String, vocabulary: [String], apiKey: String, timeout: TimeInterval = 10) async -> String? {
         let body = Request(
             system: Cleanup.instructions(vocabulary: vocabulary),
             messages: [.init(role: "user", content: Cleanup.prompt(for: raw))]
         )
-        var request = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!, timeoutInterval: 10)
+        var request = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!, timeoutInterval: timeout)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
