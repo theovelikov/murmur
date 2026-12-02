@@ -156,11 +156,12 @@ final class SpeechEngine {
 
     @concurrent nonisolated static func prefetch(_ model: AsrModelVersion) async {
         let folder = AppGroup.models.appending(path: "parakeet")
-        guard !AsrModels.modelsExist(at: folder, version: model) else { return }
+        let ctcHead = AppGroup.models.appending(path: Repo.parakeetCtc110m.folderName).appending(path: "CtcHead.mlmodelc")
+        guard !AsrModels.modelsExist(at: folder, version: model) || !FileManager.default.fileExists(atPath: ctcHead.path) else { return }
         let started = ContinuousClock.now
         Diagnostics.log("fetching \(model) for the keyboard")
         do {
-            _ = try await AsrModels.download(to: folder, version: model)
+            _ = try await AsrModels.downloadAndLoad(to: folder, version: model)
             Diagnostics.log("fetched \(model) after \(ContinuousClock.now - started)")
         } catch {
             Diagnostics.log("fetching \(model) failed: \(Diagnostics.describe(error))")
