@@ -6,10 +6,6 @@ enum AppGroup {
     static var container: URL {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) ?? .applicationSupportDirectory
     }
-
-    static var models: URL {
-        container.appending(path: "Models", directoryHint: .isDirectory)
-    }
 }
 
 enum Preferences {

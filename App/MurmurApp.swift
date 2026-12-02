@@ -24,6 +24,7 @@ struct MurmurApp: App {
         LiveActivity.endLeftovers()
         MicRelease.observe(as: .app) {
             guard controller.isRecording else { return }
+            Diagnostics.log("releasing microphone")
             Task { await controller.stop() }
         }
     }

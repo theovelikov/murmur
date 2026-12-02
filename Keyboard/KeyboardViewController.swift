@@ -7,7 +7,7 @@ final class KeyboardViewController: UIInputViewController {
     private static weak var current: KeyboardViewController?
     private static let dictation = LiveDictation(
         delivery: .asSpoken,
-        engine: SpeechEngine(vocabularyModel: .ifDownloaded, downloadsModel: false)
+        engine: SpeechEngine()
     ) { current?.microphone ?? WebAudioSource() }
     private var dictation: LiveDictation { Self.dictation }
     private var heartbeat: Task<Void, Never>?
@@ -74,7 +74,9 @@ final class KeyboardViewController: UIInputViewController {
     private func type(_ words: String) {
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
         let needsSpace = before.last.map { !$0.isWhitespace } ?? false
-        textDocumentProxy.insertText(needsSpace ? " " + words : words)
+        let startsSentence = before.trimmingCharacters(in: .whitespacesAndNewlines).last.map { ".!?".contains($0) } ?? true
+        let text = startsSentence ? words.prefix(1).uppercased() + words.dropFirst() : words
+        textDocumentProxy.insertText(needsSpace ? " " + text : text)
     }
 
     private func wireGlobe(_ button: UIButton) {

@@ -158,20 +158,11 @@ private struct ModelBanner: View {
 
     var body: some View {
         switch state {
-        case .downloading(let fraction):
-            ProgressView(value: fraction) {
-                Text("Downloading the speech model, one time only")
-            }
-            .font(.footnote)
-        case .loading:
-            Label("Loading the speech model", systemImage: "cpu")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
         case .failed(let reason):
             Label("Speech model failed to load: \(reason)", systemImage: "exclamationmark.triangle")
                 .font(.footnote)
                 .foregroundStyle(.red)
-        case .idle, .ready:
+        case .idle, .loading, .ready:
             EmptyView()
         }
     }

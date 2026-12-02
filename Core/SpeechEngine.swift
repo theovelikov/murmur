@@ -2,6 +2,7 @@ import AVFoundation
 import CoreML
 import os
 import FluidAudio
+import MurmurModels
 import Observation
 import Synchronization
 
@@ -104,7 +105,6 @@ struct LiveWords {
 final class SpeechEngine {
     enum ModelState: Equatable {
         case idle
-        case downloading(Double)
         case loading
         case ready
         case failed(String)
@@ -112,12 +112,10 @@ final class SpeechEngine {
 
     private(set) var state: ModelState = .idle
 
-    @ObservationIgnored private let model: AsrModelVersion
     @ObservationIgnored private var recognizer: Task<AsrManager, Error>?
     @ObservationIgnored private var boosting: Task<VocabularyBoostingSession?, Never>?
     @ObservationIgnored private var boostedTerms: [String] = []
     @ObservationIgnored private var readyBooster: VocabularyBoostingSession?
-    @ObservationIgnored private var boostingFinished = false
     @ObservationIgnored private var recording: Recording?
 
     nonisolated static let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
@@ -137,37 +135,18 @@ final class SpeechEngine {
         }
     }
 
-    enum VocabularyModel {
-        case download
-        case ifDownloaded
-        case off
-    }
-
-    @ObservationIgnored private let vocabularyModel: VocabularyModel
-    @ObservationIgnored private let computeUnits: MLComputeUnits
-    @ObservationIgnored private let downloadsModel: Bool
-
-    init(model: AsrModelVersion = .tdtCtc110m, vocabularyModel: VocabularyModel = .download, computeUnits: MLComputeUnits = .cpuOnly, downloadsModel: Bool = true) {
-        self.model = model
-        self.vocabularyModel = vocabularyModel
-        self.computeUnits = computeUnits
-        self.downloadsModel = downloadsModel
-    }
+    init() {}
 
     func warmUp(vocabulary: [String]) {
         if recognizer == nil || state.isFailed {
             recognizer = Task { try await loadRecognizer() }
         }
-        if boosting == nil || boostedTerms != vocabulary || boostingFinished && readyBooster == nil {
+        if boosting == nil || boostedTerms != vocabulary {
             boostedTerms = vocabulary
             readyBooster = nil
-            boostingFinished = false
-            boosting = Task { [weak self, vocabularyModel, computeUnits] in
-                let session = await Self.loadBoosting(vocabulary, model: vocabularyModel, computeUnits: computeUnits)
-                if self?.boostedTerms == vocabulary {
-                    self?.readyBooster = session
-                    self?.boostingFinished = true
-                }
+            boosting = Task { [weak self] in
+                let session = await Self.loadBoosting(vocabulary)
+                if self?.boostedTerms == vocabulary { self?.readyBooster = session }
                 return session
             }
         }
@@ -283,48 +262,13 @@ final class SpeechEngine {
     private func loadRecognizer() async throws -> AsrManager {
         state = .loading
         let started = ContinuousClock.now
-        Diagnostics.log("model \(model) on \(computeUnits.rawValue) load started, offline \(ModelHub.offlineMode), \(os_proc_available_memory() / 1_000_000) MB free")
-        Self.removeStrayPartials(in: AppGroup.models)
-        Self.removeOldModelCopy()
-        Self.capCompiledModelCache()
-        let folder = AppGroup.models.appending(path: "parakeet")
-        let present = AsrModels.modelsExist(at: folder, version: model)
-        let ctcHead = AppGroup.models.appending(path: Repo.parakeetCtc110m.folderName).appending(path: "CtcHead.mlmodelc")
-        guard downloadsModel || present && FileManager.default.fileExists(atPath: ctcHead.path) else {
-            let reason = "Open the Murmur app and keep it open until the speech model finishes downloading, then switch back to this keyboard."
-            Diagnostics.log("model \(model) not downloaded yet, waiting for the app")
-            state = .failed(reason)
-            throw SpeechEngineError.modelUnavailable(reason)
-        }
+        Diagnostics.log("model load started, \(os_proc_available_memory() / 1_000_000) MB free")
         do {
-            let lastStep = Mutex(-1)
-            let progress: ProgressHandler = { [weak self] progress in
-                let downloading = if !present, case .downloading = progress.phase { true } else { false }
-                let step = downloading ? Int(progress.fractionCompleted * 100) : 1_000
-                let changed = lastStep.withLock { last in
-                    defer { last = step }
-                    return last != step
-                }
-                guard changed else { return }
-                Task { @MainActor in
-                    guard let self, self.state != .ready else { return }
-                    if downloading {
-                        if step % 10 == 0 { Diagnostics.log("model downloading \(step)%") }
-                        self.state = .downloading(progress.fractionCompleted)
-                    } else {
-                        self.state = .loading
-                    }
-                }
-            }
-            let manager = try await Task.detached(priority: .userInitiated) { [model, computeUnits] in
+            let manager = try await Task.detached(priority: .userInitiated) {
+                Self.removeDownloadedModels()
                 let configuration = AsrModels.defaultConfiguration()
-                configuration.computeUnits = computeUnits
-                let models = if present {
-                    try await AsrModels.load(from: folder, configuration: configuration, version: model, progressHandler: progress)
-                } else {
-                    try await AsrModels.downloadAndLoad(to: folder, configuration: configuration, version: model, progressHandler: progress)
-                }
-                Diagnostics.log("model files loaded after \(ContinuousClock.now - started)")
+                configuration.computeUnits = .cpuOnly
+                let models = try AsrModels.loadLocal(from: BundledModels.transcriber, version: .tdtCtc110m, configuration: configuration)
                 let manager = AsrManager(config: .default)
                 try await manager.loadModels(models)
                 return manager
@@ -339,16 +283,19 @@ final class SpeechEngine {
         }
     }
 
-    nonisolated static func capCompiledModelCache() {
-        guard let bundle = Bundle.main.bundleIdentifier else { return }
-        let cache = URL.cachesDirectory.appending(path: bundle).appending(path: "com.apple.e5rt.e5bundlecache")
-        let size = Self.size(of: cache)
-        guard size > 1_000_000_000 else { return }
-        do {
-            try FileManager.default.removeItem(at: cache)
-            Diagnostics.log("cleared \(size / 1_000_000) MB of compiled model cache")
-        } catch {
-            Diagnostics.log("compiled model cache stays: \(Diagnostics.describe(error))")
+    nonisolated private static func removeDownloadedModels() {
+        var leftovers = [AppGroup.container.appending(path: "Models"), URL.applicationSupportDirectory.appending(path: "FluidAudio")]
+        if let bundle = Bundle.main.bundleIdentifier {
+            leftovers.append(URL.cachesDirectory.appending(path: bundle).appending(path: "com.apple.e5rt.e5bundlecache"))
+        }
+        for old in leftovers where FileManager.default.fileExists(atPath: old.path) {
+            guard !old.lastPathComponent.hasPrefix("com.apple.e5rt") || size(of: old) > 1_000_000_000 else { continue }
+            do {
+                try FileManager.default.removeItem(at: old)
+                Diagnostics.log("removed leftover \(old.lastPathComponent)")
+            } catch {
+                Diagnostics.log("leftover \(old.lastPathComponent) stays: \(Diagnostics.describe(error))")
+            }
         }
     }
 
@@ -361,47 +308,12 @@ final class SpeechEngine {
         return total
     }
 
-    nonisolated static func removeOldModelCopy() {
-        let oldCopies = [
-            URL.applicationSupportDirectory.appending(path: "FluidAudio"),
-            AppGroup.models.appending(path: "parakeet-tdt-0.6b-v2"),
-        ]
-        for old in oldCopies where FileManager.default.fileExists(atPath: old.path) {
-            do {
-                try FileManager.default.removeItem(at: old)
-                Diagnostics.log("removed old model copy \(old.lastPathComponent)")
-            } catch {
-                Diagnostics.log("old model copy \(old.lastPathComponent) stays: \(Diagnostics.describe(error))")
-            }
-        }
-    }
-
-    nonisolated static func removeStrayPartials(in directory: URL) {
-        guard let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil) else { return }
-        for case let file as URL in files where file.pathExtension == "partial" {
-            let finished = file.deletingPathExtension()
-            guard FileManager.default.fileExists(atPath: finished.path) else { continue }
-            try? FileManager.default.removeItem(at: file)
-            try? FileManager.default.removeItem(at: file.appendingPathExtension("etag"))
-            Diagnostics.log("removed stray \(file.lastPathComponent) beside \(finished.lastPathComponent)")
-        }
-    }
-
-    @concurrent nonisolated private static func loadBoosting(_ terms: [String], model: VocabularyModel, computeUnits: MLComputeUnits) async -> VocabularyBoostingSession? {
-        guard !terms.isEmpty, model != .off else { return nil }
-        let folder = AppGroup.models.appending(path: Repo.parakeetCtc110m.folderName)
-        guard model == .download || CtcModels.modelsExist(at: folder) else {
-            Diagnostics.log("vocabulary model not downloaded yet")
-            return nil
-        }
+    @concurrent nonisolated private static func loadBoosting(_ terms: [String]) async -> VocabularyBoostingSession? {
+        guard !terms.isEmpty else { return nil }
         let started = ContinuousClock.now
         do {
-            let ctc = if computeUnits == .cpuOnly, CtcModels.modelsExist(at: folder) {
-                try loadCtcOnCpu(from: folder)
-            } else {
-                try await CtcModels.downloadAndLoad(to: folder)
-            }
-            let vocabulary = CustomVocabularyContext(terms: terms.map { CustomVocabularyTerm(text: $0) })
+            let ctc = try loadCtcOnCpu(from: BundledModels.vocabulary)
+        let vocabulary = CustomVocabularyContext(terms: terms.map { CustomVocabularyTerm(text: $0) })
             let session = try await VocabularyBoostingSession(vocabulary: vocabulary, ctcModels: ctc)
             Diagnostics.log("vocabulary ready after \(ContinuousClock.now - started)")
             return session

@@ -34,11 +34,14 @@ final class DrawerTests: XCTestCase {
             guard back.exists else { break }
             back.tap()
         }
-        guard compose.waitForExistence(timeout: 5) else {
+        if compose.waitForExistence(timeout: 5) {
+            compose.tap()
+        } else if messages.cells.firstMatch.waitForExistence(timeout: 2) {
+            messages.cells.firstMatch.tap()
+        } else {
             print(messages.debugDescription)
-            throw XCTSkip("compose button not found")
+            throw XCTSkip("no compose button or conversation")
         }
-        compose.tap()
         let plus = messages.buttons.matching(NSPredicate(format: "label ==[c] 'add' OR identifier ==[c] 'add'")).firstMatch
         guard plus.waitForExistence(timeout: 5) else {
             print(messages.debugDescription)

@@ -54,6 +54,7 @@ final class LiveDictation {
         transcript = ""
         Diagnostics.log("start: model \(engine.state)")
         phase = .listening
+        MicRelease.request(.app)
         guard let chunks = await listenWithRetries() else {
             phase = .idle
             return
