@@ -117,6 +117,7 @@ final class SpeechEngine {
     @ObservationIgnored private var boosting: Task<VocabularyBoostingSession?, Never>?
     @ObservationIgnored private var boostedTerms: [String] = []
     @ObservationIgnored private var readyBooster: VocabularyBoostingSession?
+    @ObservationIgnored private var boostingFinished = false
     @ObservationIgnored private var recording: Recording?
 
     nonisolated static let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
@@ -144,23 +145,42 @@ final class SpeechEngine {
 
     @ObservationIgnored private let vocabularyModel: VocabularyModel
     @ObservationIgnored private let computeUnits: MLComputeUnits
+    @ObservationIgnored private let downloadsModel: Bool
 
-    init(model: AsrModelVersion = .v2, vocabularyModel: VocabularyModel = .download, computeUnits: MLComputeUnits = .cpuAndNeuralEngine) {
+    init(model: AsrModelVersion = .v2, vocabularyModel: VocabularyModel = .download, computeUnits: MLComputeUnits = .cpuAndNeuralEngine, downloadsModel: Bool = true) {
         self.model = model
         self.vocabularyModel = vocabularyModel
         self.computeUnits = computeUnits
+        self.downloadsModel = downloadsModel
+    }
+
+    @concurrent nonisolated static func prefetch(_ model: AsrModelVersion) async {
+        let folder = AppGroup.models.appending(path: "parakeet")
+        guard !AsrModels.modelsExist(at: folder, version: model) else { return }
+        let started = ContinuousClock.now
+        Diagnostics.log("fetching \(model) for the keyboard")
+        do {
+            _ = try await AsrModels.download(to: folder, version: model)
+            Diagnostics.log("fetched \(model) after \(ContinuousClock.now - started)")
+        } catch {
+            Diagnostics.log("fetching \(model) failed: \(Diagnostics.describe(error))")
+        }
     }
 
     func warmUp(vocabulary: [String]) {
         if recognizer == nil || state.isFailed {
             recognizer = Task { try await loadRecognizer() }
         }
-        if boosting == nil || boostedTerms != vocabulary {
+        if boosting == nil || boostedTerms != vocabulary || boostingFinished && readyBooster == nil {
             boostedTerms = vocabulary
             readyBooster = nil
+            boostingFinished = false
             boosting = Task { [weak self, vocabularyModel, computeUnits] in
                 let session = await Self.loadBoosting(vocabulary, model: vocabularyModel, computeUnits: computeUnits)
-                if self?.boostedTerms == vocabulary { self?.readyBooster = session }
+                if self?.boostedTerms == vocabulary {
+                    self?.readyBooster = session
+                    self?.boostingFinished = true
+                }
                 return session
             }
         }
@@ -280,10 +300,16 @@ final class SpeechEngine {
         Self.removeStrayPartials(in: AppGroup.models)
         Self.removeOldModelCopy()
         Self.capCompiledModelCache()
+        let folder = AppGroup.models.appending(path: "parakeet")
+        let present = AsrModels.modelsExist(at: folder, version: model)
+        guard present || downloadsModel else {
+            let reason = "Open the Murmur app and keep it open until the speech model finishes downloading, then switch back to this keyboard."
+            Diagnostics.log("model \(model) not downloaded yet, waiting for the app")
+            state = .failed(reason)
+            throw SpeechEngineError.modelUnavailable(reason)
+        }
         do {
             let lastStep = Mutex(-1)
-            let folder = AppGroup.models.appending(path: "parakeet")
-            let present = AsrModels.modelsExist(at: folder, version: model)
             let progress: ProgressHandler = { [weak self] progress in
                 let downloading = if !present, case .downloading = progress.phase { true } else { false }
                 let step = downloading ? Int(progress.fractionCompleted * 100) : 1_000

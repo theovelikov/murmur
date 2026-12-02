@@ -76,8 +76,8 @@ struct KeyboardView: View {
             case .downloading(let fraction):
                 ProgressView(value: fraction) { Text("Downloading the speech model, one time only") }
                     .tint(.white)
-            case .failed:
-                Text("The speech model couldn't load. Check your connection, then switch keyboards and back.")
+            case .failed(let reason):
+                Text(reason)
             case .loading:
                 Text("Loading the speech model. Keep talking, your words will catch up.")
             case .idle, .ready:

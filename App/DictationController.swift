@@ -37,6 +37,7 @@ final class DictationController {
     var modelState: SpeechEngine.ModelState { engine.state }
 
     func warmUp() {
+        Task { await SpeechEngine.prefetch(.tdtCtc110m) }
         engine.warmUp(vocabulary: Preferences.terms)
     }
 
