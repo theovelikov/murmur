@@ -7,7 +7,7 @@ final class KeyboardViewController: UIInputViewController {
     private static weak var current: KeyboardViewController?
     private static let dictation = LiveDictation(
         delivery: .asSpoken,
-        engine: SpeechEngine(model: .tdtCtc110m, vocabularyModel: .ifDownloaded, computeUnits: .cpuOnly, downloadsModel: false)
+        engine: SpeechEngine(vocabularyModel: .ifDownloaded, downloadsModel: false)
     ) { current?.microphone ?? WebAudioSource() }
     private var dictation: LiveDictation { Self.dictation }
     private var heartbeat: Task<Void, Never>?

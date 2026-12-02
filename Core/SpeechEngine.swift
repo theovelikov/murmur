@@ -147,25 +147,11 @@ final class SpeechEngine {
     @ObservationIgnored private let computeUnits: MLComputeUnits
     @ObservationIgnored private let downloadsModel: Bool
 
-    init(model: AsrModelVersion = .v2, vocabularyModel: VocabularyModel = .download, computeUnits: MLComputeUnits = .cpuAndNeuralEngine, downloadsModel: Bool = true) {
+    init(model: AsrModelVersion = .tdtCtc110m, vocabularyModel: VocabularyModel = .download, computeUnits: MLComputeUnits = .cpuOnly, downloadsModel: Bool = true) {
         self.model = model
         self.vocabularyModel = vocabularyModel
         self.computeUnits = computeUnits
         self.downloadsModel = downloadsModel
-    }
-
-    @concurrent nonisolated static func prefetch(_ model: AsrModelVersion) async {
-        let folder = AppGroup.models.appending(path: "parakeet")
-        let ctcHead = AppGroup.models.appending(path: Repo.parakeetCtc110m.folderName).appending(path: "CtcHead.mlmodelc")
-        guard !AsrModels.modelsExist(at: folder, version: model) || !FileManager.default.fileExists(atPath: ctcHead.path) else { return }
-        let started = ContinuousClock.now
-        Diagnostics.log("fetching \(model) for the keyboard")
-        do {
-            _ = try await AsrModels.downloadAndLoad(to: folder, version: model)
-            Diagnostics.log("fetched \(model) after \(ContinuousClock.now - started)")
-        } catch {
-            Diagnostics.log("fetching \(model) failed: \(Diagnostics.describe(error))")
-        }
     }
 
     func warmUp(vocabulary: [String]) {
@@ -375,13 +361,17 @@ final class SpeechEngine {
     }
 
     nonisolated static func removeOldModelCopy() {
-        let old = URL.applicationSupportDirectory.appending(path: "FluidAudio")
-        guard FileManager.default.fileExists(atPath: old.path) else { return }
-        do {
-            try FileManager.default.removeItem(at: old)
-            Diagnostics.log("removed old model copy")
-        } catch {
-            Diagnostics.log("old model copy stays: \(Diagnostics.describe(error))")
+        let oldCopies = [
+            URL.applicationSupportDirectory.appending(path: "FluidAudio"),
+            AppGroup.models.appending(path: "parakeet-tdt-0.6b-v2"),
+        ]
+        for old in oldCopies where FileManager.default.fileExists(atPath: old.path) {
+            do {
+                try FileManager.default.removeItem(at: old)
+                Diagnostics.log("removed old model copy \(old.lastPathComponent)")
+            } catch {
+                Diagnostics.log("old model copy \(old.lastPathComponent) stays: \(Diagnostics.describe(error))")
+            }
         }
     }
 
