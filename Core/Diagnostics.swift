@@ -12,9 +12,9 @@ enum Diagnostics {
                 try? line.write(to: file)
                 return
             }
-            handle.seekToEndOfFile()
-            handle.write(line)
-            try? handle.close()
+            defer { try? handle.close() }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: line)
         }
     }
 

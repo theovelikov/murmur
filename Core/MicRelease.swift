@@ -24,6 +24,7 @@ enum MicRelease {
     @MainActor static func start<T>(releasing other: Holder, while keepTrying: () -> Bool = { true }, _ attempt: () throws -> T) async throws -> T {
         let deadline = ContinuousClock.now + .seconds(3)
         while true {
+            guard keepTrying() else { throw CancellationError() }
             do {
                 return try attempt()
             } catch AudioSourceError.microphoneDenied {

@@ -46,6 +46,15 @@ struct MessagesView: View {
 
     @ViewBuilder
     private var notice: some View {
+        if let error = dictation.errorMessage {
+            Text(error)
+        } else {
+            modelNotice
+        }
+    }
+
+    @ViewBuilder
+    private var modelNotice: some View {
         switch dictation.modelState {
         case .downloading(let fraction):
             ProgressView(value: fraction) { Text("Downloading the speech model, one time only") }
@@ -53,11 +62,9 @@ struct MessagesView: View {
         case .failed:
             Text("The speech model couldn't download. Check your connection, then close and reopen Murmur here.")
         case .loading:
-            Text(dictation.errorMessage ?? "Loading the speech model. Keep talking, your words will catch up.")
+            Text("Loading the speech model. Keep talking, your words will catch up.")
         case .idle, .ready:
-            if let error = dictation.errorMessage {
-                Text(error)
-            }
+            EmptyView()
         }
     }
 }

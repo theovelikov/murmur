@@ -208,7 +208,7 @@ final class SpeechEngine {
                     if let text = try? await Self.recognize(samples.slice(phraseStart..<phraseEnd), with: manager, boosting: booster),
                        !Task.isCancelled,
                        let chunk = words.update(text, final: cut != nil) {
-                        Diagnostics.log("chunk at \(Double(phraseEnd) / 16_000)s: \(chunk)")
+                        Diagnostics.log("chunk at \(Double(phraseEnd) / 16_000)s: \(chunk.split(separator: " ").count) words")
                         continuation.yield(chunk)
                     }
                 }
@@ -266,6 +266,7 @@ final class SpeechEngine {
         Diagnostics.log("model \(model) load started, offline \(ModelHub.offlineMode), \(os_proc_available_memory() / 1_000_000) MB free")
         Self.removeStrayPartials(in: AppGroup.models)
         Self.removeOldModelCopy()
+        Self.capCompiledModelCache()
         do {
             let lastStep = Mutex(-1)
             let folder = AppGroup.models.appending(path: "parakeet")
@@ -303,6 +304,28 @@ final class SpeechEngine {
             state = .failed(error.localizedDescription)
             throw error
         }
+    }
+
+    nonisolated static func capCompiledModelCache() {
+        guard let bundle = Bundle.main.bundleIdentifier else { return }
+        let cache = URL.cachesDirectory.appending(path: bundle).appending(path: "com.apple.e5rt.e5bundlecache")
+        let size = Self.size(of: cache)
+        guard size > 1_000_000_000 else { return }
+        do {
+            try FileManager.default.removeItem(at: cache)
+            Diagnostics.log("cleared \(size / 1_000_000) MB of compiled model cache")
+        } catch {
+            Diagnostics.log("compiled model cache stays: \(Diagnostics.describe(error))")
+        }
+    }
+
+    nonisolated private static func size(of folder: URL) -> Int {
+        guard let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.totalFileAllocatedSizeKey]) else { return 0 }
+        var total = 0
+        for case let file as URL in files {
+            total += (try? file.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize) ?? 0
+        }
+        return total
     }
 
     nonisolated static func removeOldModelCopy() {
