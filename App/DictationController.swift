@@ -48,6 +48,11 @@ final class DictationController {
         }
     }
 
+    func toggleFromShortcut() async {
+        if isRecording, Date.now.timeIntervalSince(startedAt) < 1.5 { return }
+        await toggle()
+    }
+
     func start() async {
         guard !isRecording, phase != .finishing else { return }
         phase = .starting
@@ -164,6 +169,6 @@ enum LiveActivity {
 enum DictationRemote {
     @MainActor
     static func toggle() async {
-        await DictationController.shared.toggle()
+        await DictationController.shared.toggleFromShortcut()
     }
 }

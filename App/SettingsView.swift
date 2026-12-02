@@ -33,10 +33,10 @@ struct SettingsView: View {
                     Text("One per line or separated by commas. Murmur already knows about 125 common developer terms; add your own names, hosts and project words here.")
                 }
                 Section("Dictate from any app") {
-                    Label("Keyboard: Settings › Apps › Murmur › Keyboards, turn on Murmur and Allow Full Access. Switch to it with the globe key and tap to talk.", systemImage: "keyboard")
+                    Label("Keyboard: Settings › Apps › Murmur › Keyboards, turn on Murmur and Allow Full Access. Switch to it with the globe key; it starts listening right away, tap to stop.", systemImage: "keyboard")
                     Label("Action Button: Settings › Action Button › Controls › Dictate", systemImage: "button.vertical.right.press")
                     Label("Control Center: edit, Add a Control, Murmur › Dictate", systemImage: "switch.2")
-                    Label("Press once to talk, again to stop, then paste.", systemImage: "doc.on.clipboard")
+                    Label("Press once to open Murmur listening, again to stop, then paste.", systemImage: "doc.on.clipboard")
                 }
                 .font(.subheadline)
             }

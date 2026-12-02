@@ -15,10 +15,10 @@ struct DictationActivity: ActivityAttributes {
     }
 }
 
-struct ToggleDictationIntent: AudioRecordingIntent {
+struct ToggleDictationIntent: AppIntent {
     static let title: LocalizedStringResource = "Dictate"
-    static let description = IntentDescription("Start or stop dictation. When you stop, the text is on your clipboard.")
-    static let supportedModes: IntentModes = .background
+    static let description = IntentDescription("Opens Murmur listening. Run it again to stop; the text is on your clipboard.")
+    static let supportedModes: IntentModes = .foreground(.immediate)
 
     func perform() async throws -> some IntentResult {
         await DictationRemote.toggle()
