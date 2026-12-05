@@ -25,6 +25,10 @@ final class DictationController {
     private(set) var errorMessage: String?
     private(set) var copyLatency: Duration?
     private(set) var startedAt = Date.now
+    private(set) var polishFailed = false
+    private(set) var polishedCopied = false
+    private(set) var heardNothing = false
+    private(set) var needsMicrophoneAccess = false
 
     @ObservationIgnored var container: ModelContainer?
     @ObservationIgnored var makeSource: () -> AudioSource = { MicrophoneSource() }
@@ -33,9 +37,11 @@ final class DictationController {
     @ObservationIgnored private var updates: Task<Void, Never>?
     @ObservationIgnored private var stopRequested = false
     @ObservationIgnored private var committed: [String] = []
+    @ObservationIgnored private var shortcutMayEcho = false
 
     var isRecording: Bool { phase == .starting || phase == .listening }
     var modelState: SpeechEngine.ModelState { engine.state }
+    var hasPolishKey: Bool { !(Keychain.apiKey ?? "").isEmpty }
 
     func warmUp() {
         engine.warmUp(vocabulary: Preferences.terms)
@@ -50,13 +56,21 @@ final class DictationController {
     }
 
     func toggleFromShortcut() async {
-        if isRecording, Date.now.timeIntervalSince(startedAt) < 1.5 { return }
+        if isRecording, shortcutMayEcho, Date.now.timeIntervalSince(startedAt) < 1.5 {
+            shortcutMayEcho = false
+            return
+        }
         await toggle()
     }
 
-    func start() async {
+    func start(automatic: Bool = false) async {
         guard !isRecording, phase != .finishing else { return }
+        shortcutMayEcho = automatic
         phase = .starting
+        polishFailed = false
+        polishedCopied = false
+        heardNothing = false
+        needsMicrophoneAccess = false
         stopRequested = false
         committed = []
         liveText = ""
@@ -103,11 +117,12 @@ final class DictationController {
         let raw = committed.joined(separator: " ")
         liveText = raw
         guard !raw.isEmpty else {
+            heardNothing = true
             phase = .idle
             return
         }
         UIPasteboard.general.string = raw
-        var pasteboardChange = UIPasteboard.general.changeCount
+        let pasteboardChange = UIPasteboard.general.changeCount
         let latency = ContinuousClock.now - stoppedAt
         copyLatency = latency
         Diagnostics.log("copied \(Int(seconds)) s of speech \(Int(latency / .milliseconds(1))) ms after stop")
@@ -117,17 +132,18 @@ final class DictationController {
         current = dictation
         phase = .done
 
-        if Preferences.polishEnabled, let apiKey = Keychain.apiKey {
+        if Preferences.polishEnabled, hasPolishKey, let apiKey = Keychain.apiKey {
             polishing = dictation
-            if let polished = await polisher.polish(raw, vocabulary: Preferences.terms, apiKey: apiKey),
-               polished != raw {
+            let polished = await polisher.polish(raw, vocabulary: Preferences.terms, apiKey: apiKey)
+            if let polished, polished != raw {
                 dictation.polished = polished
                 try? container?.mainContext.save()
                 if UIPasteboard.general.changeCount == pasteboardChange {
                     UIPasteboard.general.string = polished
-                    pasteboardChange = UIPasteboard.general.changeCount
+                    if current === dictation { polishedCopied = true }
                 }
             }
+            if current === dictation { polishFailed = polished == nil }
             if polishing === dictation { polishing = nil }
         }
     }
@@ -147,8 +163,8 @@ final class DictationController {
         if polishing === dictation { polishing = nil }
     }
 
-    func copy(_ dictation: Dictation) {
-        UIPasteboard.general.string = dictation.text
+    func copy(_ dictation: Dictation, original: Bool = false) {
+        UIPasteboard.general.string = original ? dictation.raw : dictation.text
     }
 
     private func show(_ pass: SpeechEngine.Pass) {
@@ -159,8 +175,8 @@ final class DictationController {
     }
 
     private func fail(_ error: Error) {
-        let message = error.localizedDescription
-        errorMessage = message
+        needsMicrophoneAccess = (error as? AudioSourceError) == .microphoneDenied
+        errorMessage = needsMicrophoneAccess ? "Murmur needs microphone access. Tap to open Settings." : error.localizedDescription
         phase = .idle
         level = 0
         updates?.cancel()

@@ -157,7 +157,7 @@ final class SpeechEngine {
                 let end = samples.count
                 if let cut = detector.nextCut(in: samples, after: phraseStart) ?? (finished ? end : nil) {
                     var text = ""
-                    if cut - phraseStart >= Self.minimumSamples {
+                    if cut - phraseStart >= (finished ? Self.minimumSamples / 3 : Self.minimumSamples) {
                         text = (try? await Self.recognize(samples.slice(phraseStart..<cut), with: manager, boosting: readyBooster)) ?? ""
                     }
                     if Task.isCancelled { return }
@@ -222,7 +222,7 @@ final class SpeechEngine {
         let started = ContinuousClock.now
         do {
             let ctc = try loadCtcOnCpu(from: BundledModels.vocabulary)
-        let vocabulary = CustomVocabularyContext(terms: terms.map { CustomVocabularyTerm(text: $0) })
+            let vocabulary = CustomVocabularyContext(terms: terms.map { CustomVocabularyTerm(text: $0) }, minSimilarity: 0.7)
             let session = try await VocabularyBoostingSession(vocabulary: vocabulary, ctcModels: ctc)
             Diagnostics.log("vocabulary ready after \(ContinuousClock.now - started)")
             return session

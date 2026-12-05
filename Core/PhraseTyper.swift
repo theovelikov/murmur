@@ -30,6 +30,13 @@ struct PhraseTyper {
         write(settled.joined(separator: " "), in: target)
     }
 
+    mutating func flush(in target: TypingTarget) {
+        guard !detached else { return }
+        if guess.count > settled.count, guess.starts(with: settled) { settled = guess }
+        write(settled.joined(separator: " "), in: target)
+        detached = true
+    }
+
     private mutating func write(_ text: String, in target: TypingTarget) {
         if typed.isEmpty {
             guard !text.isEmpty else { return }

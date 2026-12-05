@@ -20,6 +20,7 @@ final class LiveDictation {
     private(set) var level: Float = 0
     private(set) var errorMessage: String?
     private(set) var transcript = ""
+    private(set) var listeningSince = Date.now
 
     @ObservationIgnored var insert: (String) -> Void = { _ in }
     @ObservationIgnored var typePhrase: (_ text: String, _ final: Bool) -> Void = { _, _ in }
@@ -68,6 +69,7 @@ final class LiveDictation {
             return
         }
         Diagnostics.log("listening after \(Int((ContinuousClock.now - started) / .milliseconds(1))) ms")
+        listeningSince = .now
         phase = .listening
         let typePhrase = typePhrase
         writer = Task { [weak self] in
@@ -110,6 +112,10 @@ final class LiveDictation {
         Diagnostics.log("finished with \(text.split(separator: " ").count) words")
         transcript = ""
         phase = .idle
+    }
+
+    func report(_ message: String) {
+        errorMessage = message
     }
 
     func fail(_ message: String) async {

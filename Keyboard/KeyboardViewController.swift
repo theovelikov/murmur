@@ -19,14 +19,14 @@ final class KeyboardViewController: UIInputViewController {
         }
         let controls = KeyboardControls(
             globe: needsInputModeSwitchKey ? { [weak self] button in self?.wireGlobe(button) } : nil,
-            delete: { [weak self] in self?.textDocumentProxy.deleteBackward() },
-            space: { [weak self] in self?.textDocumentProxy.insertText(" ") },
-            newline: { [weak self] in self?.textDocumentProxy.insertText("\n") }
+            delete: { [weak self] in self?.press { $0.deleteBackward() } },
+            space: { [weak self] in self?.press { $0.insertText(" ") } },
+            newline: { [weak self] in self?.press { $0.insertText("\n") } }
         )
         let host = UIHostingController(rootView: KeyboardView(dictation: dictation, hasFullAccess: hasFullAccess, controls: controls))
         addChild(host)
         host.view.translatesAutoresizingMaskIntoConstraints = false
-        host.view.backgroundColor = .black
+        host.view.backgroundColor = .clear
         view.addSubview(host.view)
         NSLayoutConstraint.activate([
             host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -69,6 +69,11 @@ final class KeyboardViewController: UIInputViewController {
         Diagnostics.log("keyboard memory warning, \(os_proc_available_memory() / 1_000_000) MB free")
     }
 
+    private func press(_ key: (UITextDocumentProxy) -> Void) {
+        typer.flush(in: ProxyTarget(proxy: textDocumentProxy))
+        key(textDocumentProxy)
+    }
+
     private func wireGlobe(_ button: UIButton) {
         button.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
     }
@@ -77,7 +82,8 @@ final class KeyboardViewController: UIInputViewController {
         if reason.contains("NotAllowedError") {
             return "Murmur can't use the microphone. Open the Murmur app once and allow the microphone."
         }
-        return "The microphone stopped (\(reason)). Tap to talk again."
+        Diagnostics.log("microphone ended: \(reason)")
+        return "The microphone stopped. Tap to talk again."
     }
 }
 

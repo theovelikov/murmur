@@ -18,29 +18,15 @@ struct KeyboardView: View {
             if let notice {
                 Text(notice)
                     .font(.footnote)
-                    .foregroundStyle(.white.opacity(0.8))
+                    .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
             }
-            VoiceStrands(phase: dictation.phase, level: dictation.level)
-                .frame(maxHeight: .infinity)
-                .overlay(alignment: .bottom) {
-                    Text(hint)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.55))
-                        .contentTransition(.opacity)
-                        .animation(.smooth(duration: 0.2), value: hint)
-                        .padding(.bottom, 6)
-                }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    guard hasFullAccess else { return }
-                    Task { await dictation.toggle() }
-                }
-                .accessibilityElement()
-                .accessibilityLabel(dictation.isActive ? "Finish dictation" : "Start dictation")
-                .accessibilityAddTraits(.isButton)
+            VoiceCard(dictation: dictation, canListen: hasFullAccess)
+                .padding(.horizontal, 8)
+                .padding(.top, 8)
+                .padding(.bottom, 8)
             HStack(spacing: 8) {
                 if let globe = controls.globe {
                     GlobeKey(wire: globe)
@@ -55,17 +41,6 @@ struct KeyboardView: View {
             .frame(height: 44)
             .padding(.horizontal, 8)
             .padding(.bottom, 6)
-        }
-        .background(Color.black)
-        .environment(\.colorScheme, .dark)
-    }
-
-    private var hint: String {
-        switch dictation.phase {
-        case .idle: hasFullAccess ? "Tap to talk" : ""
-        case .starting: "Starting mic…"
-        case .listening: "Tap when done"
-        case .finishing: "Finishing…"
         }
     }
 
@@ -90,10 +65,11 @@ private struct Key: View {
                 }
             }
             .font(.body)
-            .foregroundStyle(.white)
+            .foregroundStyle(Color.primary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
+            .background(KeyShape(pressed: false))
         }
+        .buttonStyle(.plain)
         .accessibilityLabel(label)
     }
 }
@@ -107,9 +83,9 @@ private struct RepeatingKey: View {
     var body: some View {
         Image(systemName: systemImage)
             .font(.body)
-            .foregroundStyle(.white)
+            .foregroundStyle(.primary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.white.opacity(repeating == nil ? 0.14 : 0.3), in: RoundedRectangle(cornerRadius: 8))
+            .background(KeyShape(pressed: repeating != nil))
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -142,8 +118,8 @@ private struct GlobeKey: UIViewRepresentable {
     func makeUIView(context: Context) -> UIButton {
         var configuration = UIButton.Configuration.filled()
         configuration.image = UIImage(systemName: "globe")
-        configuration.baseBackgroundColor = UIColor.white.withAlphaComponent(0.14)
-        configuration.baseForegroundColor = .white
+        configuration.baseBackgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.3) : .white }
+        configuration.baseForegroundColor = .label
         configuration.cornerStyle = .medium
         let button = UIButton(configuration: configuration)
         button.accessibilityLabel = "Next keyboard"
@@ -152,4 +128,15 @@ private struct GlobeKey: UIViewRepresentable {
     }
 
     func updateUIView(_ button: UIButton, context: Context) {}
+}
+
+private struct KeyShape: View {
+    let pressed: Bool
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 8)
+            .fill(colorScheme == .dark ? Color.white.opacity(pressed ? 0.45 : 0.3) : Color.white.opacity(pressed ? 0.6 : 1))
+            .shadow(color: .black.opacity(colorScheme == .dark ? 0 : 0.3), radius: 0, y: 1)
+    }
 }

@@ -5,9 +5,17 @@ struct VoiceStrands: View {
     let level: Float
 
     @State private var energy: Double = 0
+    @Environment(\.colorScheme) private var colorScheme
 
     private static let strands = 9
-    private static let gradient = Gradient(colors: [
+    private static let onLight = Gradient(colors: [
+        Color(red: 0.32, green: 0.26, blue: 0.62),
+        Color(white: 0.15),
+        Color(red: 0.2, green: 0.36, blue: 0.62),
+        Color(white: 0.15),
+        Color(red: 0.36, green: 0.27, blue: 0.6),
+    ])
+    private static let onDark = Gradient(colors: [
         Color(red: 0.82, green: 0.8, blue: 1),
         .white,
         Color(red: 0.84, green: 0.93, blue: 1),
@@ -39,7 +47,7 @@ struct VoiceStrands: View {
         let amplitude = size.height * 0.45 * (rest + 0.9 * energy)
         let flow = time * speed
         let samples = Int(size.width / 2)
-        let shading = GraphicsContext.Shading.linearGradient(Self.gradient, startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0))
+        let shading = GraphicsContext.Shading.linearGradient(colorScheme == .dark ? Self.onDark : Self.onLight, startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0))
 
         let paths = (0..<Self.strands).map { strand in
             let spread = Double(strand) / Double(Self.strands - 1) - 0.5
@@ -58,7 +66,7 @@ struct VoiceStrands: View {
 
         var glow = context
         glow.addFilter(.blur(radius: 8))
-        glow.opacity = 0.2 + 0.35 * energy
+        glow.opacity = (colorScheme == .dark ? 1 : 0.4) * (0.2 + 0.35 * energy)
         for (path, _) in paths {
             glow.stroke(path, with: shading, lineWidth: 3)
         }

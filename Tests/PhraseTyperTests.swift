@@ -70,6 +70,20 @@ struct PhraseTyperTests {
         #expect(field.text == "Hello word again! Next")
     }
 
+    @Test func aKeyPressMidPhraseTypesTheGuessAndLeavesItAlone() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.show("ship the", final: false, in: field)
+        typer.show("ship the build", final: false, in: field)
+        typer.flush(in: field)
+        field.text += " "
+        #expect(field.text == "Ship the build ")
+        typer.show("ship the build now", final: true, in: field)
+        #expect(field.text == "Ship the build ")
+        typer.show("done", final: true, in: field)
+        #expect(field.text == "Ship the build done")
+    }
+
     @Test func removesAGuessTheFinalReadDropped() {
         let field = FakeField("Hi ")
         var typer = PhraseTyper()

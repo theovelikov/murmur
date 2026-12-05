@@ -21,7 +21,7 @@ struct ContentView: View {
                 .padding(.top, 36)
             Transcript(controller: controller, showOriginal: $showOriginal) { copy($0) }
                 .padding(.bottom, 20)
-            CallControls(controller: controller, sheet: $sheet) {
+            CallControls(controller: controller, copied: copied, sheet: $sheet) {
                 if let current = controller.current { copy(current) }
             }
             .padding(.bottom, 20)
@@ -29,7 +29,8 @@ struct ContentView: View {
         .padding(.horizontal, 28)
         .background(CallBackground())
         .preferredColorScheme(.dark)
-        .sensoryFeedback(.impact(weight: .medium), trigger: controller.isRecording)
+        .sensoryFeedback(.impact(weight: .medium), trigger: controller.phase == .listening)
+        .sensoryFeedback(.success, trigger: copied) { _, copied in copied }
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .recents: RecentsView { copy($0) }
@@ -38,13 +39,13 @@ struct ContentView: View {
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             guard phase == .active, autoStart, !controller.isRecording, controller.phase != .finishing else { return }
-            Task { await controller.start() }
+            Task { await controller.start(automatic: true) }
         }
         .onChange(of: controller.current?.id) { showOriginal = false }
     }
 
     private func copy(_ item: Dictation) {
-        controller.copy(item)
+        controller.copy(item, original: showOriginal)
         copied = true
         Task {
             try? await Task.sleep(for: .seconds(1.2))
@@ -112,25 +113,29 @@ private struct CallHeader: View {
     @ViewBuilder
     private var idleStatus: some View {
         if let error = controller.errorMessage {
-            Text(error).foregroundStyle(.red)
+            if controller.needsMicrophoneAccess {
+                Button(error) { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
+                    .foregroundStyle(.red)
+            } else {
+                Text(error).foregroundStyle(.red)
+            }
         } else if case .failed(let reason) = controller.modelState {
             Text("Speech model failed: \(reason)").foregroundStyle(.red)
         } else if let current = controller.current {
             if controller.polishing === current {
                 Text("Copied · polishing…")
-            } else if current.polished != nil {
+            } else if current.polished != nil, controller.polishedCopied {
                 Text("Polished and copied")
+            } else if controller.polishFailed {
+                Text("Copied · couldn't polish, offline?")
             } else {
-                Text(copiedLabel)
+                Text("Copied")
             }
+        } else if controller.heardNothing {
+            Text("Didn't catch that. Tap talk to try again.")
         } else {
             Text("Ready")
         }
-    }
-
-    private var copiedLabel: String {
-        guard let latency = controller.copyLatency else { return "Copied" }
-        return "Copied in \(Int(latency / .milliseconds(1))) ms"
     }
 }
 
@@ -160,6 +165,8 @@ private struct Transcript: View {
     let controller: DictationController
     @Binding var showOriginal: Bool
     let onCopy: (Dictation) -> Void
+    @State private var position = ScrollPosition(edge: .top)
+    @State private var fades = EdgeFades(top: false, bottom: false)
 
     var body: some View {
         VStack(spacing: 12) {
@@ -168,12 +175,24 @@ private struct Transcript: View {
                     .font(.title2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
-                    .padding(.top, 28)
+                    .padding(.vertical, 20)
             }
-            .defaultScrollAnchor(.bottom)
+            .scrollPosition($position)
+            .defaultScrollAnchor(.bottom, for: .sizeChanges)
             .defaultScrollAnchor(.top, for: .alignment)
             .scrollIndicators(.hidden)
-            .mask(LinearGradient(stops: [.init(color: .clear, location: 0.02), .init(color: .black, location: 0.14)], startPoint: .top, endPoint: .bottom))
+            .onScrollGeometryChange(for: EdgeFades.self) { geometry in
+                EdgeFades(
+                    top: geometry.contentOffset.y > 1,
+                    bottom: geometry.contentOffset.y + geometry.containerSize.height < geometry.contentSize.height - 1
+                )
+            } action: { _, fades in
+                self.fades = fades
+            }
+            .mask(fades.mask)
+            .onChange(of: controller.phase) { _, phase in
+                if phase == .done { withAnimation(.smooth) { position.scrollTo(edge: .top) } }
+            }
             .padding(.top, 16)
             .contentShape(Rectangle())
             .onTapGesture {
@@ -208,8 +227,23 @@ private struct Transcript: View {
     }
 }
 
+private struct EdgeFades: Equatable {
+    let top: Bool
+    let bottom: Bool
+
+    var mask: LinearGradient {
+        LinearGradient(stops: [
+            .init(color: top ? .clear : .black, location: 0),
+            .init(color: .black, location: top ? 0.1 : 0),
+            .init(color: .black, location: bottom ? 0.9 : 1),
+            .init(color: bottom ? .clear : .black, location: 1),
+        ], startPoint: .top, endPoint: .bottom)
+    }
+}
+
 private struct CallControls: View {
     let controller: DictationController
+    let copied: Bool
     @Binding var sheet: ContentView.Sheet?
     let onCopy: () -> Void
     @AppStorage(Preferences.polish, store: Preferences.store) private var polish = true
@@ -218,7 +252,9 @@ private struct CallControls: View {
         GlassEffectContainer(spacing: 24) {
             Grid(horizontalSpacing: 30, verticalSpacing: 22) {
                 GridRow {
-                    CallButton(title: "polish", systemImage: "sparkles", active: polish) { polish.toggle() }
+                    CallButton(title: "polish", systemImage: "sparkles", active: polish && controller.hasPolishKey) {
+                        if controller.hasPolishKey { polish.toggle() } else { sheet = .settings }
+                    }
                     CallButton(title: "recents", systemImage: "clock") { sheet = .recents }
                     CallButton(title: "settings", systemImage: "gearshape") { sheet = .settings }
                 }
@@ -228,7 +264,7 @@ private struct CallControls: View {
                     }
                     .disabled(!controller.isRecording)
                     MainCallButton(controller: controller)
-                    CallButton(title: "copy", systemImage: "doc.on.doc", action: onCopy)
+                    CallButton(title: copied ? "copied" : "copy", systemImage: copied ? "checkmark" : "doc.on.doc", action: onCopy)
                         .disabled(controller.current == nil || controller.isRecording)
                 }
             }
@@ -248,15 +284,14 @@ private struct CallButton: View {
             VStack(spacing: 8) {
                 Image(systemName: systemImage)
                     .font(.system(size: 28, weight: .medium))
-                    .foregroundStyle(active ? .black : .white)
+                    .foregroundStyle(active ? .black : .white.opacity(isEnabled ? 1 : 0.3))
                     .frame(width: 78, height: 78)
                     .background(active ? .white : .clear, in: .circle)
-                    .glassEffect(.regular.interactive(), in: .circle)
+                    .glassEffect(.regular.interactive(isEnabled), in: .circle)
                 Text(title)
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.white.opacity(isEnabled ? 1 : 0.3))
             }
-            .opacity(isEnabled ? 1 : 0.35)
         }
         .buttonStyle(.plain)
         .animation(.smooth(duration: 0.15), value: active)
@@ -279,7 +314,7 @@ private struct MainCallButton: View {
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 78, height: 78)
                     .background(controller.isRecording || controller.phase == .finishing ? Color.red : Color.green, in: .circle)
-                Text(controller.isRecording ? "end" : "talk")
+                Text(controller.isRecording || controller.phase == .finishing ? "end" : "talk")
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(.white)
             }
@@ -287,7 +322,7 @@ private struct MainCallButton: View {
         .buttonStyle(PressScale())
         .disabled(controller.phase == .finishing)
         .animation(.smooth(duration: 0.2), value: controller.isRecording)
-        .accessibilityLabel(controller.isRecording ? "End dictation" : "Start dictation")
+        .accessibilityLabel(controller.phase == .finishing ? "Finishing" : controller.isRecording ? "End dictation" : "Start dictation")
     }
 }
 

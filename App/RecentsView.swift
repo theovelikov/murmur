@@ -46,18 +46,25 @@ private struct RecentRow: View {
     let item: Dictation
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(item.text)
-                .lineLimit(3)
-            HStack(spacing: 6) {
-                Text(item.createdAt, format: .relative(presentation: .named))
-                if item.polished != nil {
-                    Image(systemName: "sparkles")
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.text)
+                    .lineLimit(3)
+                HStack(spacing: 6) {
+                    Text(item.createdAt, format: .relative(presentation: .named))
+                    if item.polished != nil {
+                        Image(systemName: "sparkles")
+                    }
                 }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "doc.on.doc")
+                .foregroundStyle(.tint)
         }
         .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Copies this dictation")
     }
 }

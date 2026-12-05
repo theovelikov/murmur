@@ -42,6 +42,7 @@
 		84097AE8EE027219ED7202E5 /* Cleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29652CC6C049505AC41FCCE /* Cleanup.swift */; };
 		8787776245FB235013CAACC1 /* AudioSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4576849628ABC43DAD28313 /* AudioSource.swift */; };
 		882B8EB339679DFA517D4403 /* Cleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29652CC6C049505AC41FCCE /* Cleanup.swift */; };
+		8FBF5C4D31B5421955006298 /* VoiceCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2230CFC6A4E60D5500655F6 /* VoiceCard.swift */; };
 		92B5AAB9968E2FF2D0AD88BC /* Preferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7975B19571B7CA7BB68B517D /* Preferences.swift */; };
 		93995AF6A09C379F6E17A82E /* MurmurModels.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6BB3C1F50EB91D6336062906 /* MurmurModels.framework */; };
 		984EA02104DAAF14AFED42E3 /* MurmurModels.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6BB3C1F50EB91D6336062906 /* MurmurModels.framework */; };
@@ -205,6 +206,7 @@
 		B806E79B87FA2CD3DA1A5B73 /* KeyboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardView.swift; sourceTree = "<group>"; };
 		BC46683E71A8D32F7DD1E8A5 /* MurmurWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = MurmurWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C01E3D62CD322B0FC73D899F /* MurmurKeyboard.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MurmurKeyboard.entitlements; sourceTree = "<group>"; };
+		C2230CFC6A4E60D5500655F6 /* VoiceCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceCard.swift; sourceTree = "<group>"; };
 		C29652CC6C049505AC41FCCE /* Cleanup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cleanup.swift; sourceTree = "<group>"; };
 		C4B4B199C63F933F3EE1F800 /* CleanupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CleanupTests.swift; sourceTree = "<group>"; };
 		C506144995F026C9192524F0 /* Models */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Models; sourceTree = SOURCE_ROOT; };
@@ -359,6 +361,7 @@
 				B806E79B87FA2CD3DA1A5B73 /* KeyboardView.swift */,
 				AF331963D1F614BA7BA95B4B /* KeyboardViewController.swift */,
 				C01E3D62CD322B0FC73D899F /* MurmurKeyboard.entitlements */,
+				C2230CFC6A4E60D5500655F6 /* VoiceCard.swift */,
 				0AD67687E31A270F66967525 /* WebAudioSource.swift */,
 			);
 			path = Keyboard;
@@ -731,6 +734,7 @@
 				692ADD3C0816320D261F6934 /* Polisher.swift in Sources */,
 				92B5AAB9968E2FF2D0AD88BC /* Preferences.swift in Sources */,
 				FA8B947CC2B93D49BB2737E6 /* SpeechEngine.swift in Sources */,
+				8FBF5C4D31B5421955006298 /* VoiceCard.swift in Sources */,
 				8192DFA0241AA2807197065F /* VoiceStrands.swift in Sources */,
 				CC350C6EBCBC40033196E2AC /* WebAudioSource.swift in Sources */,
 			);

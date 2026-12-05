@@ -37,9 +37,14 @@ final class MessagesViewController: MSMessagesAppViewController {
     override func willBecomeActive(with conversation: MSConversation) {
         super.willBecomeActive(with: conversation)
         Diagnostics.log("drawer active")
-        dictation.insert = { text in
+        dictation.insert = { [dictation] text in
             conversation.insertText(text) { error in
-                if let error { Diagnostics.log("insert failed: \(Diagnostics.describe(error))") }
+                guard let error else { return }
+                Diagnostics.log("insert failed: \(Diagnostics.describe(error))")
+                Task { @MainActor in
+                    UIPasteboard.general.string = text
+                    dictation.report("Messages didn't take the text, so it's on your clipboard. Paste it.")
+                }
             }
         }
         Task { [dictation] in

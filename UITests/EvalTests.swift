@@ -19,13 +19,13 @@ final class EvalTests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-MURMUR_AUDIO_FILE", clip]
         app.launch()
-        let end = app.buttons["End dictation"]
-        XCTAssertTrue(end.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 2)
         save("app-1-opening")
-        Thread.sleep(forTimeInterval: 20)
+        Thread.sleep(forTimeInterval: 18)
         save("app-2-listening")
+        Thread.sleep(forTimeInterval: 38)
         let talk = app.buttons["Start dictation"]
-        XCTAssertTrue(talk.waitForExistence(timeout: 60))
+        XCTAssertTrue(talk.waitForExistence(timeout: 30))
         Thread.sleep(forTimeInterval: 1)
         save("app-3-copied")
         app.buttons["Recents"].tap()

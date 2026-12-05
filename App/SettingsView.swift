@@ -20,7 +20,7 @@ struct SettingsView: View {
                         .autocorrectionDisabled()
                         .onChange(of: apiKey) { Keychain.save(apiKey: apiKey) }
                 } footer: {
-                    Text("Speech is turned into text on this iPhone and copied the moment you stop, even offline. When you're online, Claude then fixes misheard tech terms, punctuation and fillers in about a second and swaps the clean version onto your clipboard, unless you've copied something else since. The key stays in this iPhone's Keychain.")
+                    Text("Speech becomes text on this iPhone, even offline. With a key, Claude then cleans up tech terms and punctuation and swaps the result onto your clipboard.")
                 }
                 Section {
                     TextField("Names, jargon, product names", text: $vocabulary, axis: .vertical)
@@ -32,13 +32,19 @@ struct SettingsView: View {
                 } footer: {
                     Text("One per line or separated by commas. Murmur already knows about 125 common developer terms; add your own names, hosts and project words here.")
                 }
-                Section("Dictate from any app") {
-                    Label("Keyboard: Settings › Apps › Murmur › Keyboards, turn on Murmur and Allow Full Access. Switch to it with the globe key; it starts listening right away, tap to stop.", systemImage: "keyboard")
-                    Label("Action Button: Settings › Action Button › Controls › Dictate", systemImage: "button.vertical.right.press")
-                    Label("Control Center: edit, Add a Control, Murmur › Dictate", systemImage: "switch.2")
-                    Label("Press once to open Murmur listening, again to stop, then paste.", systemImage: "doc.on.clipboard")
+                Section {
+                    Button {
+                        UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
+                    } label: {
+                        Label("Turn on the Murmur keyboard", systemImage: "keyboard")
+                    }
+                    Label("Action Button › Controls › Dictate", systemImage: "button.vertical.right.press")
+                    Label("Control Center › Add a Control › Dictate", systemImage: "switch.2")
+                } header: {
+                    Text("Dictate from any app")
+                } footer: {
+                    Text("For the keyboard, open Keyboards and turn on Murmur and Allow Full Access. It listens as soon as you switch to it; tap when done.")
                 }
-                .font(.subheadline)
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
