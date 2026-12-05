@@ -94,7 +94,7 @@ private struct CallHeader: View {
 
     @ViewBuilder
     private var status: some View {
-        if copied {
+        if copied, controller.phase == .idle || controller.phase == .done {
             Text("Copied")
         } else {
             switch controller.phase {
