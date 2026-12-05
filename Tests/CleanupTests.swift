@@ -12,9 +12,19 @@ struct CleanupTests {
          "Add a Zod schema for the request body and return a 400 if it fails to parse."),
         ("Um, so make the meeting at 3, sorry, 4 p.m. tomorrow.",
          "Make the meeting at 4 p.m. tomorrow."),
+        ("I think there were some awkward periods in punctuation and grammarical Grammatical mistakes in that transcription.",
+         "I think there were some awkward periods, punctuation, and grammatical mistakes in that transcription."),
+        ("Do you think it's worth having the alumn cleanup?",
+         "Do you think it's worth having the LLM cleanup?"),
     ])
     func acceptsRealCleanups(raw: String, cleaned: String) {
         #expect(Cleanup.accept(raw: raw, cleaned: cleaned) == cleaned)
+    }
+
+    @Test func promptIncludesSurroundingContextWhenProvided() {
+        let prompt = Cleanup.prompt(for: "sounds good", contextBefore: "See you at 5?")
+        #expect(prompt.contains("<context_before>\nSee you at 5?\n</context_before>"))
+        #expect(prompt.contains("<transcript>\nsounds good\n</transcript>"))
     }
 
     @Test func rejectsAnAnswerInsteadOfACleanup() {

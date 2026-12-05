@@ -251,8 +251,17 @@ enum SpokenText {
         var tokens = tokens
         var start = 0
         for index in tokens.indices where tokens[index].endsSentence {
-            if tokens[index].tail.hasSuffix("."), asks(tokens[start...index].map(\.key)) {
-                tokens[index].tail = String(tokens[index].tail.dropLast()) + "?"
+            if tokens[index].tail.hasSuffix(".") {
+                let sentence = Array(tokens[start...index])
+                let afterIntro = sentence.firstIndex { $0.tail == "," }.flatMap { comma -> [String]? in
+                    guard comma > 0, comma + 3 < sentence.count,
+                          subordinators.contains(sentence[0].key) || nonClauseStarts.contains(sentence[0].key)
+                    else { return nil }
+                    return sentence[(comma + 1)...].map(\.key)
+                }
+                if asks(sentence.map(\.key)) || afterIntro.map(asks) == true {
+                    tokens[index].tail = String(tokens[index].tail.dropLast()) + "?"
+                }
             }
             start = index + 1
         }

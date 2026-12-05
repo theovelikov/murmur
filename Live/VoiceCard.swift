@@ -47,7 +47,11 @@ struct VoiceCard: View {
     }
 
     @ViewBuilder private var captionView: some View {
-        if dictation.phase == .idle, canListen {
+        if dictation.phase == .idle, dictation.isPolishing {
+            Label("Polishing…", systemImage: "sparkles")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(palette.accentInk)
+        } else if dictation.phase == .idle, canListen {
             Label(caption, systemImage: "mic.fill")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(palette.accentInk)
@@ -70,7 +74,7 @@ struct VoiceCard: View {
     private var status: some View {
         HStack(spacing: 0) {
             Group {
-                if dictation.phase == .finishing {
+                if dictation.phase == .finishing || (dictation.phase == .idle && dictation.isPolishing) {
                     Spinner(palette: palette)
                 } else if dictation.isActive {
                     RecordingDot(ready: dictation.phase == .listening, palette: palette)

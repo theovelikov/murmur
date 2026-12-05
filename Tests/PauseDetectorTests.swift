@@ -18,16 +18,16 @@ struct PauseDetectorTests {
     }
 
     @Test func cutsAfterSpeechFollowedByAPause() {
-        let samples = Self.buffer([(0.3, 0.001), (1.0, 0.1), (0.8, 0.001), (1.0, 0.1)])
+        let samples = Self.buffer([(0.3, 0.001), (1.0, 0.1), (1.1, 0.001), (1.0, 0.1)])
         var detector = PauseDetector()
         let cut = detector.nextCut(in: samples, after: 0)
-        #expect(cut == 16_000 * 19 / 10)
+        #expect(cut == 16_000 * 22 / 10)
         #expect(detector.nextCut(in: samples, after: cut ?? 0) == nil)
     }
 
     @Test func keepsCuttingThroughLongSpeech() {
         var pieces: [(seconds: Double, loudness: Float)] = [(0.3, 0.001)]
-        for _ in 0..<8 { pieces += [(2.5, 0.1), (0.8, 0.001)] }
+        for _ in 0..<8 { pieces += [(2.5, 0.1), (1.1, 0.001)] }
         let samples = Self.buffer(pieces)
         var detector = PauseDetector()
         var cuts = 0
@@ -47,9 +47,9 @@ struct PauseDetectorTests {
     }
 
     @Test func hearsQuietSpeechFromARawMic() {
-        let samples = Self.buffer([(0.5, 0.0006), (1.0, 0.004), (0.8, 0.0006)])
+        let samples = Self.buffer([(0.5, 0.0006), (1.0, 0.004), (1.1, 0.0006)])
         var detector = PauseDetector()
-        #expect(detector.nextCut(in: samples, after: 0) == 16_000 * 21 / 10)
+        #expect(detector.nextCut(in: samples, after: 0) == 16_000 * 24 / 10)
         #expect(detector.lastSpeech == 16_000 * 15 / 10)
     }
 

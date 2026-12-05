@@ -4,6 +4,9 @@ import os
 import FluidAudio
 import MurmurModels
 import Observation
+#if canImport(Speech)
+import Speech
+#endif
 
 enum SpeechEngineError: LocalizedError {
     case modelUnavailable(String)
@@ -32,6 +35,9 @@ final class SpeechEngine {
     @ObservationIgnored private var boostedTerms: [String] = []
     @ObservationIgnored private var readyBooster: Booster?
     @ObservationIgnored private var recording: Recording?
+    @ObservationIgnored private var appleLocale: Locale?
+    @ObservationIgnored private var appleChecked = false
+    @ObservationIgnored private var appleUnavailable = false
 
     nonisolated static let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
     private static let minimumSamples = 4_800
@@ -49,6 +55,8 @@ final class SpeechEngine {
         let source: AudioSource
         var live: Task<Void, Never>?
         var finished = false
+        var finishHook: (@Sendable () async -> Void)?
+        var cancelHook: (@Sendable () async -> Void)?
 
         init(source: AudioSource) {
             self.source = source
@@ -58,6 +66,23 @@ final class SpeechEngine {
     init() {}
 
     func warmUp(vocabulary: [String]) {
+        let backend = Preferences.speechBackend
+        if backend != .parakeet, !appleUnavailable {
+            Task { [weak self] in
+                guard let self else { return }
+                let ready = await self.checkAppleSpeech()
+                if ready {
+                    if self.state == .idle || self.state == .loading { self.state = .ready }
+                } else {
+                    self.warmUpParakeet(vocabulary: vocabulary)
+                }
+            }
+            return
+        }
+        warmUpParakeet(vocabulary: vocabulary)
+    }
+
+    private func warmUpParakeet(vocabulary: [String]) {
         if recognizer == nil || state.isFailed {
             recognizer = Task { try await loadRecognizer() }
         }
@@ -74,13 +99,158 @@ final class SpeechEngine {
         }
     }
 
+    private func checkAppleSpeech() async -> Bool {
+        #if canImport(Speech) && !targetEnvironment(simulator)
+        if appleUnavailable { return false }
+        if appleChecked { return appleLocale != nil }
+        appleChecked = true
+        guard SpeechTranscriber.isAvailable else {
+            Diagnostics.log("apple speech unavailable on this device")
+            appleUnavailable = true
+            return false
+        }
+        let requested = Locale.current
+        var supported = await SpeechTranscriber.supportedLocale(equivalentTo: requested)
+        if supported == nil {
+            supported = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-US"))
+        }
+        guard let locale = supported else {
+            Diagnostics.log("apple speech has no supported locale for \(requested.identifier)")
+            appleUnavailable = true
+            return false
+        }
+        let probe = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults, .fastResults], attributeOptions: [])
+        let status = await AssetInventory.status(forModules: [probe])
+        Diagnostics.log("apple speech status: \(status) for \(locale.identifier)")
+        if status == .installed {
+            appleLocale = locale
+            return true
+        }
+        if status == .supported {
+            Task.detached(priority: .utility) {
+                do {
+                    _ = try? await AssetInventory.reserve(locale: locale)
+                    if let request = try await AssetInventory.assetInstallationRequest(supporting: [probe]) {
+                        try await request.downloadAndInstall()
+                        Diagnostics.log("apple speech asset installed for \(locale.identifier)")
+                    }
+                } catch {
+                    Diagnostics.log("apple speech asset download failed: \(Diagnostics.describe(error))")
+                }
+            }
+        }
+        return false
+        #else
+        return false
+        #endif
+    }
+
     struct Pass: Sendable {
         let text: String
         let final: Bool
     }
 
     func startPhrases(source: AudioSource, vocabulary: [String], refreshSamples: Int, onLevel: @escaping LevelSink) async throws -> AsyncStream<Pass> {
-        warmUp(vocabulary: vocabulary)
+        let backend = Preferences.speechBackend
+        if backend != .parakeet, !appleUnavailable {
+            if await checkAppleSpeech(), let locale = appleLocale {
+                if let stream = try await startApplePhrases(locale: locale, source: source, vocabulary: vocabulary, onLevel: onLevel) {
+                    return stream
+                }
+            }
+        }
+        return try await startParakeetPhrases(source: source, vocabulary: vocabulary, refreshSamples: refreshSamples, onLevel: onLevel)
+    }
+
+    private func startApplePhrases(locale: Locale, source: AudioSource, vocabulary: [String], onLevel: @escaping LevelSink) async throws -> AsyncStream<Pass>? {
+        #if canImport(Speech) && !targetEnvironment(simulator)
+        let recording = Recording(source: source)
+        self.recording = recording
+        let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults, .fastResults], attributeOptions: [])
+        let targetFormat = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber], considering: Self.format) ?? Self.format
+        let converter: BufferConverter
+        let analyzer = SpeechAnalyzer(modules: [transcriber], options: SpeechAnalyzer.Options(priority: .userInitiated, modelRetention: .lingering))
+        let (inputs, inputContinuation) = AsyncStream<AnalyzerInput>.makeStream()
+        do {
+            converter = try BufferConverter(from: Self.format, to: targetFormat)
+            let context = AnalysisContext()
+            context.contextualStrings[.general] = vocabulary.map { TermCasing.parse($0).term }
+            try await analyzer.setContext(context)
+            try await analyzer.prepareToAnalyze(in: targetFormat)
+            try await analyzer.start(inputSequence: inputs)
+        } catch {
+            Diagnostics.log("apple speech start failed, falling back to parakeet: \(Diagnostics.describe(error))")
+            inputContinuation.finish()
+            await analyzer.cancelAndFinishNow()
+            appleUnavailable = true
+            if self.recording === recording { self.recording = nil }
+            return nil
+        }
+
+        do {
+            try await source.start(format: Self.format, onBuffer: { buffer in
+                if let converted = converter.convert(buffer) {
+                    inputContinuation.yield(AnalyzerInput(buffer: converted))
+                }
+            }, onLevel: onLevel)
+        } catch {
+            inputContinuation.finish()
+            await analyzer.cancelAndFinishNow()
+            if self.recording === recording { self.recording = nil }
+            throw error
+        }
+
+        guard self.recording === recording else {
+            source.stop()
+            inputContinuation.finish()
+            await analyzer.cancelAndFinishNow()
+            throw CancellationError()
+        }
+
+        state = .ready
+        Diagnostics.log("engine active: apple speech (\(locale.identifier))")
+        let (passes, continuation) = AsyncStream<Pass>.makeStream()
+        let casing = TermCasing(vocabulary)
+        let tidy = { (text: String) in SpokenText.format(casing.apply(to: text)) }
+        recording.finishHook = {
+            inputContinuation.finish()
+            try? await analyzer.finalizeAndFinishThroughEndOfInput()
+        }
+        recording.cancelHook = {
+            inputContinuation.finish()
+            await analyzer.cancelAndFinishNow()
+        }
+        recording.live = Task {
+            defer { continuation.finish() }
+            do {
+                for try await result in transcriber.results {
+                    if Task.isCancelled { return }
+                    let raw = String(result.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+                    var formatted = tidy(raw)
+                    if result.isFinal {
+                        if recording.finished { formatted = SpokenText.ending(formatted) }
+                        if !raw.isEmpty {
+                            Diagnostics.log("phrase [apple]: \(raw) -> \(formatted)")
+                        }
+                        continuation.yield(Pass(text: formatted, final: true))
+                    } else if !formatted.isEmpty {
+                        continuation.yield(Pass(text: formatted, final: false))
+                    }
+                }
+            } catch {
+                if !Task.isCancelled {
+                    Diagnostics.log("apple speech stream ended with error: \(Diagnostics.describe(error))")
+                }
+            }
+        }
+        return passes
+        #else
+        return nil
+        #endif
+    }
+
+    private func startParakeetPhrases(source: AudioSource, vocabulary: [String], refreshSamples: Int, onLevel: @escaping LevelSink) async throws -> AsyncStream<Pass> {
+        warmUpParakeet(vocabulary: vocabulary)
         let recording = Recording(source: source)
         let samples = recording.samples
         self.recording = recording
@@ -94,6 +264,7 @@ final class SpeechEngine {
             source.stop()
             throw CancellationError()
         }
+        Diagnostics.log("engine active: parakeet 110m")
         let (passes, continuation) = AsyncStream<Pass>.makeStream()
         let recognizer = recognizer
         let casing = TermCasing(vocabulary)
@@ -119,9 +290,14 @@ final class SpeechEngine {
                         if audio.count < Self.shortestClip {
                             audio += repeatElement(0, count: Self.shortestClip - audio.count)
                         }
-                        let heard = try? await Self.recognize(audio, with: manager, boosting: readyBooster)
-                        text = tidy(heard.map { $0.confidence >= needed ? $0.text : "" } ?? "")
-                        if finished, cut >= end { text = SpokenText.ending(text) }
+                        if let recognized = try? await Self.recognize(audio, with: manager, boosting: readyBooster) {
+                            let kept = recognized.confidence >= needed ? recognized.text : ""
+                            text = tidy(kept)
+                            if finished, cut >= end { text = SpokenText.ending(text) }
+                            if !recognized.text.isEmpty {
+                                Diagnostics.log("phrase [parakeet \(String(format: "%.2f", recognized.confidence))/\(String(format: "%.2f", needed))]: \(recognized.text) -> \(text)")
+                            }
+                        }
                     }
                     if Task.isCancelled { return }
                     continuation.yield(Pass(text: text, final: true))
@@ -134,9 +310,9 @@ final class SpeechEngine {
                 if end - phraseStart >= Self.minimumSamples, end - heard >= (livePasses >= 2 ? refreshSamples : refreshSamples / 2), detector.lastSpeech > heard {
                     heard = end
                     let audio = samples.slice(phraseStart..<end)
-                    if let needed = gate.confidenceNeeded(for: audio), let heard = try? await Self.recognize(audio, with: manager, boosting: nil),
-                       heard.confidence >= needed, !Task.isCancelled {
-                        let tidied = tidy(heard.text)
+                    if let needed = gate.confidenceNeeded(for: audio), let recognized = try? await Self.recognize(audio, with: manager, boosting: nil),
+                       recognized.confidence >= needed, !Task.isCancelled {
+                        let tidied = tidy(recognized.text)
                         if !tidied.isEmpty { livePasses += 1 }
                         continuation.yield(Pass(text: tidied, final: false))
                     }
@@ -153,13 +329,20 @@ final class SpeechEngine {
         self.recording = nil
         await recording.source.finish()
         recording.finished = true
+        if let finishHook = recording.finishHook {
+            await finishHook()
+        }
         await recording.live?.value
     }
 
     func cancel() {
-        recording?.source.stop()
-        recording?.live?.cancel()
-        recording = nil
+        guard let recording else { return }
+        self.recording = nil
+        recording.source.stop()
+        recording.live?.cancel()
+        if let cancelHook = recording.cancelHook {
+            Task { await cancelHook() }
+        }
     }
 
     private func loadRecognizer() async throws -> AsrManager {

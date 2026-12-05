@@ -14,6 +14,8 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(Preferences.autoStart, store: Preferences.store) private var autoStart = true
     @AppStorage(Preferences.polish, store: Preferences.store) private var polish = true
+    @AppStorage(Preferences.polishModeKey, store: Preferences.store) private var polishMode = Preferences.PolishMode.auto.rawValue
+    @AppStorage(Preferences.speechBackendKey, store: Preferences.store) private var speechBackend = Preferences.SpeechBackend.auto.rawValue
     @AppStorage(Preferences.vocabulary, store: Preferences.store) private var vocabulary = ""
     @State private var apiKey = Keychain.apiKey ?? ""
 
@@ -22,16 +24,27 @@ struct SettingsView: View {
             Form {
                 Section {
                     Toggle("Start listening when Murmur opens", isOn: $autoStart)
+                    Picker("Speech engine", selection: $speechBackend) {
+                        ForEach(Preferences.SpeechBackend.allCases) { backend in
+                            Text(backend.label).tag(backend.rawValue)
+                        }
+                    }
                 }
                 Section {
-                    Toggle("Polish with Claude after copying", isOn: Binding(get: { polish && !apiKey.isEmpty }, set: { polish = $0 }))
-                        .disabled(apiKey.isEmpty)
+                    Picker("Polish", selection: $polishMode) {
+                        ForEach(Preferences.PolishMode.allCases) { mode in
+                            Text(mode.label).tag(mode.rawValue)
+                        }
+                    }
+                    .onChange(of: polishMode) { _, mode in
+                        polish = mode != Preferences.PolishMode.off.rawValue
+                    }
                     SecureField("Anthropic API key", text: $apiKey)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .onChange(of: apiKey) { Keychain.save(apiKey: apiKey) }
                 } footer: {
-                    Text(apiKey.isEmpty ? "Add an Anthropic API key to turn on polish. Speech still becomes text on this iPhone, even offline." : "Speech becomes text on this iPhone, even offline. With a key, Claude then cleans up tech terms and punctuation and swaps the result onto your clipboard.")
+                    Text(apiKey.isEmpty ? "Without an API key, Murmur polishes on-device with Apple Intelligence when available. Add an Anthropic API key for Claude polish." : "Speech streams live on this iPhone, then Claude (or Apple Intelligence offline) cleans up mishearings, stumbles, and punctuation in place.")
                 }
                 Section {
                     TextField("Names, jargon, product names", text: $vocabulary, axis: .vertical)

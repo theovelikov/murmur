@@ -135,18 +135,19 @@ final class DictationController {
         current = dictation
         phase = .done
 
-        if Preferences.polishEnabled, hasPolishKey, let apiKey = Keychain.apiKey {
+        let mode = Preferences.polishMode
+        if mode != .off {
             polishing = dictation
-            let polished = await polisher.polish(raw, vocabulary: Preferences.terms, apiKey: apiKey)
-            if let polished, polished != raw {
-                dictation.polished = polished
+            let result = await polisher.clean(raw, vocabulary: Preferences.terms, apiKey: Keychain.apiKey, mode: mode, timeout: 10)
+            if let result, result.text != raw {
+                dictation.polished = result.text
                 try? container?.mainContext.save()
                 if UIPasteboard.general.changeCount == pasteboardChange {
-                    UIPasteboard.general.string = polished
+                    UIPasteboard.general.string = result.text
                     if current === dictation { polishedCopied = true }
                 }
             }
-            if current === dictation { polishFailed = polished == nil }
+            if current === dictation { polishFailed = result == nil && mode == .auto && hasPolishKey }
             if polishing === dictation { polishing = nil }
         }
     }

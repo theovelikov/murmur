@@ -399,4 +399,29 @@ struct PhraseTyperTests {
         typer.show("", final: true, in: field)
         #expect(field.text == "Hi ")
     }
+
+    @Test func polishReplacesOnlyTheChangedSuffixAndPreservesLeadingSpace() {
+        let field = FakeField("Hey.")
+        var typer = PhraseTyper()
+        typer.startRecording()
+        typer.show("I think there were grammarical Grammatical mistakes.", final: true, in: field)
+        #expect(field.text == "Hey. I think there were grammarical Grammatical mistakes.")
+        #expect(typer.contextBeforeRecording == "Hey.")
+        let deletesBefore = field.deletes
+        let applied = typer.replaceRecording(with: "I think there were grammatical mistakes.", in: field)
+        #expect(applied)
+        #expect(field.text == "Hey. I think there were grammatical mistakes.")
+        #expect(field.deletes - deletesBefore == "rical Grammatical mistakes.".count)
+    }
+
+    @Test func polishSkipsIfTheUserEditedTheField() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.startRecording()
+        typer.show("Do you think it's worth having the alumn cleanup?", final: true, in: field)
+        field.text += " Wait"
+        let applied = typer.replaceRecording(with: "Do you think it's worth having the LLM cleanup?", in: field)
+        #expect(!applied)
+        #expect(field.text == "Do you think it's worth having the alumn cleanup? Wait")
+    }
 }

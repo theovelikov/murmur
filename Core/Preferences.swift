@@ -9,10 +9,42 @@ enum AppGroup {
 }
 
 enum Preferences {
+    enum SpeechBackend: String, CaseIterable, Identifiable {
+        case auto
+        case apple
+        case parakeet
+
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .auto: "Auto (Apple Speech)"
+            case .apple: "Apple Speech"
+            case .parakeet: "Parakeet Local"
+            }
+        }
+    }
+
+    enum PolishMode: String, CaseIterable, Identifiable {
+        case auto
+        case onDevice
+        case off
+
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .auto: "Claude + Apple On-Device"
+            case .onDevice: "Apple On-Device Only"
+            case .off: "Off"
+            }
+        }
+    }
+
     nonisolated(unsafe) static let store = UserDefaults(suiteName: AppGroup.id) ?? .standard
     static let autoStart = "autoStart"
     static let drawerTestAudio = "drawerTestAudio"
     static let polish = "polish"
+    static let polishModeKey = "polishMode"
+    static let speechBackendKey = "speechBackend"
     static let vocabulary = "vocabulary"
 
     static func vocabularyTerms(_ text: String) -> [String] {
@@ -39,5 +71,19 @@ enum Preferences {
 
     static var polishEnabled: Bool {
         Preferences.store.object(forKey: polish) as? Bool ?? true
+    }
+
+    static var polishMode: PolishMode {
+        if let raw = Preferences.store.string(forKey: polishModeKey), let mode = PolishMode(rawValue: raw) {
+            return mode
+        }
+        return polishEnabled ? .auto : .off
+    }
+
+    static var speechBackend: SpeechBackend {
+        if let raw = Preferences.store.string(forKey: speechBackendKey), let backend = SpeechBackend(rawValue: raw) {
+            return backend
+        }
+        return .auto
     }
 }

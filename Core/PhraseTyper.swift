@@ -24,6 +24,11 @@ struct PhraseTyper {
     private var trimmedMark: Character?
     private var opened = ""
     private var onNewLine = false
+    private var priorContext = ""
+    private var capturedContext = false
+
+    var recordedText: String { earlier }
+    var contextBeforeRecording: String { priorContext }
 
     mutating func show(_ text: String, final: Bool, in target: TypingTarget) {
         defer { if final { finishPhrase() } }
@@ -69,7 +74,27 @@ struct PhraseTyper {
         earlier = ""
         replaced = ""
         mayReplace = true
+        priorContext = ""
+        capturedContext = false
         reset()
+    }
+
+    @discardableResult
+    mutating func replaceRecording(with polished: String, in target: TypingTarget) -> Bool {
+        let cleaned = polished.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !earlier.isEmpty, !cleaned.isEmpty, !detached, target.selection.isEmpty else { return false }
+        let before = target.textBefore
+        let visible = min(before.count, earlier.count)
+        guard visible > 0, before.suffix(visible) == earlier.suffix(visible) else { return false }
+        let leading = String(earlier.prefix { $0.isWhitespace })
+        let wanted = leading + cleaned
+        guard wanted != earlier else { return false }
+        let kept = zip(earlier, wanted).prefix { $0 == $1 }.count
+        for _ in 0..<(earlier.count - kept) { target.deleteBackward() }
+        let fresh = String(wanted.dropFirst(kept))
+        if !fresh.isEmpty { target.type(fresh) }
+        earlier = wanted
+        return true
     }
 
     mutating func discardRecording(in target: TypingTarget) {
@@ -86,6 +111,10 @@ struct PhraseTyper {
     private mutating func write(_ text: String, in target: TypingTarget) {
         if typed.isEmpty {
             guard !text.isEmpty else { return }
+            if !capturedContext {
+                priorContext = String(target.textBefore.suffix(200))
+                capturedContext = true
+            }
             begin(after: target.textBefore)
             if SpokenText.continues(text, after: earlier), target.selection.isEmpty, target.textBefore.hasSuffix(earlier.suffix(8)) {
                 asked = earlier.last == "?"

@@ -3,6 +3,11 @@ Claude
 Codex
 OpenAI
 ChatGPT
+Gemini
+LLM = L L M
+LLMs = L L Ms
+Wispr Flow
+Whisper
 JSON
 YAML
 TOML

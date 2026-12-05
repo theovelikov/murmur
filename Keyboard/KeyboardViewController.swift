@@ -60,6 +60,14 @@ final class KeyboardViewController: UIInputViewController {
             guard let self else { return }
             typer.discardRecording(in: ProxyTarget(proxy: textDocumentProxy))
         }
+        dictation.recordedForPolish = { [weak self] in
+            guard let self else { return ("", "") }
+            return (typer.recordedText, typer.contextBeforeRecording)
+        }
+        dictation.applyPolish = { [weak self] polished in
+            guard let self else { return false }
+            return typer.replaceRecording(with: polished, in: ProxyTarget(proxy: textDocumentProxy))
+        }
         heartbeat?.cancel()
         heartbeat = Task { [dictation] in
             while !Task.isCancelled {
@@ -76,6 +84,7 @@ final class KeyboardViewController: UIInputViewController {
         heartbeat?.cancel()
         heartbeat = nil
         guard Self.current === self else { return }
+        Self.dictation.cancelPolish()
         Task { [weak self] in
             await Self.dictation.stop()
             guard Self.current == nil || Self.current === self else { return }
@@ -91,6 +100,7 @@ final class KeyboardViewController: UIInputViewController {
     private func press(typingGuess: Bool, _ key: (UITextDocumentProxy) -> Void) {
         UIDevice.current.playInputClick()
         tap.impactOccurred()
+        dictation.cancelPolish()
         typer.flush(in: ProxyTarget(proxy: textDocumentProxy), typingGuess: typingGuess)
         key(textDocumentProxy)
     }

@@ -18,6 +18,7 @@ final class LiveDictation {
 
     private(set) var phase: Phase = .idle
     private(set) var level: Float = 0
+    private(set) var isPolishing = false
     private(set) var errorMessage: String?
     private(set) var transcript = ""
     private(set) var listeningSince = Date.now
@@ -26,13 +27,17 @@ final class LiveDictation {
     @ObservationIgnored var typePhrase: (_ text: String, _ final: Bool) -> Void = { _, _ in }
     @ObservationIgnored var startTyping: () -> Void = {}
     @ObservationIgnored var cancelTyping: () -> Void = {}
+    @ObservationIgnored var recordedForPolish: () -> (text: String, context: String) = { ("", "") }
+    @ObservationIgnored var applyPolish: (String) -> Bool = { _ in false }
     @ObservationIgnored private let delivery: Delivery
     @ObservationIgnored private let refreshSamples: Int
     @ObservationIgnored private let makeSource: () -> AudioSource
     @ObservationIgnored private let engine: SpeechEngine
+    @ObservationIgnored private let polisher = Polisher()
     @ObservationIgnored private var committed: [String] = []
     @ObservationIgnored private var writer: Task<Void, Never>?
     @ObservationIgnored private var finishing: Task<Void, Never>?
+    @ObservationIgnored private var polishTask: Task<Void, Never>?
 
     init(delivery: Delivery, refreshSamples: Int, engine: SpeechEngine, source makeSource: @escaping () -> AudioSource) {
         self.delivery = delivery
@@ -57,6 +62,7 @@ final class LiveDictation {
     }
 
     func start() async {
+        cancelPolish()
         await finishing?.value
         guard phase == .idle else { return }
         errorMessage = nil
@@ -117,6 +123,43 @@ final class LiveDictation {
         if text.isEmpty, errorMessage == nil { errorMessage = "Didn't catch that. Tap to try again." }
         transcript = ""
         phase = .idle
+        if delivery == .asSpoken, !text.isEmpty {
+            startPolish()
+        }
+    }
+
+    func cancelPolish() {
+        polishTask?.cancel()
+        polishTask = nil
+        isPolishing = false
+    }
+
+    private func startPolish() {
+        let mode = Preferences.polishMode
+        guard mode != .off else { return }
+        let snapshot = recordedForPolish()
+        let raw = snapshot.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard Cleanup.words(raw).count >= 2 else { return }
+        cancelPolish()
+        isPolishing = true
+        let vocabulary = Preferences.terms
+        let apiKey = Keychain.apiKey
+        let polisher = polisher
+        let started = ContinuousClock.now
+        polishTask = Task { [weak self] in
+            let result = await polisher.clean(raw, vocabulary: vocabulary, apiKey: apiKey, mode: mode, contextBefore: snapshot.context)
+            guard !Task.isCancelled, let self else { return }
+            self.isPolishing = false
+            self.polishTask = nil
+            guard let result else { return }
+            let elapsed = Int((ContinuousClock.now - started) / .milliseconds(1))
+            if result.text != raw {
+                let applied = self.applyPolish(result.text)
+                Diagnostics.log("polish [\(result.source) \(elapsed) ms, applied=\(applied)]: \(raw) -> \(result.text)")
+            } else {
+                Diagnostics.log("polish [\(result.source) \(elapsed) ms]: unchanged")
+            }
+        }
     }
 
     func report(_ message: String) {
@@ -130,6 +173,7 @@ final class LiveDictation {
     }
 
     func cancel() {
+        cancelPolish()
         engine.cancel()
         writer?.cancel()
         writer = nil

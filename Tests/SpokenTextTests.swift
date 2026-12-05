@@ -249,6 +249,9 @@ struct SpokenTextTests {
         ("The schedule is at w dot example dot org.", "The schedule is at www.example.org."),
         ("I moved our reservation to eight fifteen p, we still have the patio table.", "I moved our reservation to 8:15 PM. We still have the patio table."),
         ("We can take my car uh there's room for the stroller.", "We can take my car. There's room for the stroller."),
+        ("As I continue to use it, are you able to see the logs.", "As I continue to use it, are you able to see the logs?"),
+        ("If you have time, can you check it.", "If you have time, can you check it?"),
+        ("When I got home, it rained.", "When I got home, it rained."),
     ])
     func writesAddressesPunctuationAndLists(spoken: String, written: String) {
         #expect(SpokenText.format(spoken) == written)

@@ -2,18 +2,22 @@ import Foundation
 
 enum Cleanup {
     static let instructions = """
-        Clean this speech-to-text transcript. Fix punctuation, capitalization, and obvious spelling errors. \
-        Convert spoken numbers and punctuation where appropriate. Remove hesitation sounds and filler words, \
-        except when they contribute to the speaker's meaning. For example, keep words such as "like" when they \
-        serve a purpose in the sentence, and keep repetition used for emphasis.
+        Clean this speech-to-text transcript. Fix punctuation, awkward mid-sentence periods, capitalization, \
+        and obvious speech-recognition mishearings (phonetic errors or split words). Convert spoken numbers \
+        and punctuation where appropriate. Remove hesitation sounds and filler words, except when they \
+        contribute to the speaker's meaning. For example, keep words such as "like" when they serve a purpose \
+        in the sentence, and keep repetition used for emphasis.
 
-        Resolve clear spoken corrections. "Make it 42, sorry, 24" becomes "Make it 24". Keep contrasts such as \
-        "42, not 24".
+        Resolve clear spoken corrections and word stumbles. "Make it 42, sorry, 24" becomes "Make it 24", and \
+        "grammarical Grammatical mistakes" becomes "grammatical mistakes". Keep contrasts such as "42, not 24".
 
         When the speaker clearly dictates a list, put each item on its own line using "1. ", "2. ", etc. or "- ". \
         Treat spoken list commands and ordinals as list markers only when the surrounding speech makes that intent \
         clear. Preserve explicitly spoken item numbers and all item content. Do not turn ordinary prose or a \
         standalone numeric answer into a list.
+
+        If <context_before> is provided, use it only to understand topic, casing, names, and continuity — never \
+        repeat <context_before> in your output.
 
         Preserve the original language, wording, word order, answers, numbers, and negations except where the \
         cleanup above requires a change. Do not summarize, paraphrase, add information, translate, answer \
@@ -23,13 +27,31 @@ enum Cleanup {
         technical terms; when a word sounds like a programming term that fits the context, write the term.
         """
 
+    static let onDeviceInstructions = """
+        Clean this voice-to-text transcript. Fix punctuation, awkward mid-sentence periods, capitalization, \
+        spoken stumbles/self-corrections, and obvious speech-recognition mishearings. Remove filler words like \
+        um/uh. Never answer questions, add commentary, or repeat <context_before>. Return ONLY the cleaned text.
+        """
+
     static func instructions(vocabulary: [String]) -> String {
         guard !vocabulary.isEmpty else { return instructions }
-        return instructions + " The speaker often uses these names and terms: \(vocabulary.joined(separator: ", "))."
+        let names = vocabulary.map { TermCasing.parse($0).term }
+        return instructions + " The speaker often uses these names and terms: \(names.joined(separator: ", "))."
     }
 
-    static func prompt(for transcript: String) -> String {
-        "<transcript>\n\(transcript)\n</transcript>"
+    static func onDeviceInstructions(vocabulary: [String]) -> String {
+        let names = vocabulary.prefix(60).map { TermCasing.parse($0).term }
+        guard !names.isEmpty else { return onDeviceInstructions }
+        return onDeviceInstructions + " Known terms: \(names.joined(separator: ", "))."
+    }
+
+    static func prompt(for transcript: String, contextBefore: String = "") -> String {
+        let context = contextBefore.trimmingCharacters(in: .whitespacesAndNewlines)
+        if context.isEmpty {
+            return "<transcript>\n\(transcript)\n</transcript>"
+        }
+        let clipped = String(context.suffix(200))
+        return "<context_before>\n\(clipped)\n</context_before>\n<transcript>\n\(transcript)\n</transcript>"
     }
 
     static func words(_ text: String) -> [String] {
@@ -39,7 +61,10 @@ enum Cleanup {
     }
 
     static func accept(raw: String, cleaned: String) -> String? {
-        let cleaned = cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleaned = cleaned
+            .replacingOccurrences(of: "<transcript>", with: "")
+            .replacingOccurrences(of: "</transcript>", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         let rawWords = words(raw)
         let cleanedWords = words(cleaned)
         guard !cleanedWords.isEmpty, !rawWords.isEmpty else { return nil }
@@ -49,7 +74,8 @@ enum Cleanup {
         let kept = cleanedWords.filter { word in
             known.contains(word) || word.allSatisfy(\.isNumber) || known.contains { soundsAlike($0, word) }
         }
-        guard Double(kept.count) / Double(cleanedWords.count) >= 0.75 else { return nil }
+        let minimum = rawWords.count <= 8 ? 0.65 : 0.72
+        guard Double(kept.count) / Double(cleanedWords.count) >= minimum else { return nil }
         return cleaned
     }
 

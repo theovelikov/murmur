@@ -22,7 +22,7 @@ final class SampleBuffer: Sendable {
 
 struct PauseDetector {
     static let window = 1_600
-    private static let pauseWindows = 6
+    private static let pauseWindows = 9
     private static let floorWindows = 50
     private static let longestPhrase = 16_000 * 25
 
@@ -87,9 +87,9 @@ struct TermCasing: Sendable {
 }
 
 struct ForegroundGate {
-    static let share: Float = 0.4
+    static let share: Float = 0.35
     static let quietShare: Float = 0.2
-    static let sure: Float = 0.9
+    static let sure: Float = 0.85
     private var loudest: Float = 0
 
     mutating func confidenceNeeded(for audio: [Float]) -> Float? {
@@ -116,7 +116,7 @@ struct ForegroundGate {
             (audio[start..<start + window].reduce(0) { $0 + $1 * $1 } / Float(window)).squareRoot()
         }.sorted()
         guard !levels.isEmpty else { return 0 }
-        return levels[max(0, levels.count - 3)]
+        return levels[max(0, levels.count - 2)]
     }
 }
 
