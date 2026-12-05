@@ -115,6 +115,7 @@ final class SpeechEngine {
     nonisolated static let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
     private static let minimumSamples = 4_800
     private static let closingSilence = 6_400
+    private static let shortestClip = 20_000
 
     private final class Recording {
         let samples = SampleBuffer()
@@ -182,6 +183,9 @@ final class SpeechEngine {
                         var audio = samples.slice(phraseStart..<cut)
                         if finished, cut - detector.lastSpeech <= 2 * PauseDetector.window {
                             audio += repeatElement(0, count: Self.closingSilence)
+                        }
+                        if audio.count < Self.shortestClip {
+                            audio += repeatElement(0, count: Self.shortestClip - audio.count)
                         }
                         text = casing.apply(to: (try? await Self.recognize(audio, with: manager, boosting: readyBooster)) ?? "")
                     }

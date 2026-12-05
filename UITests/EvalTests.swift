@@ -61,6 +61,7 @@ final class EvalTests: XCTestCase {
         let shown = try switchKeyboard(until: { start.exists || finish.exists })
         var firstWord: TimeInterval?
         var rewrites = 0
+        var changes: [String] = []
         var last = ""
         var savedListening = false
         let deadline = shown.addingTimeInterval(75)
@@ -68,7 +69,11 @@ final class EvalTests: XCTestCase {
             let value = text(of: field)
             if value != last {
                 if firstWord == nil, !value.isEmpty { firstWord = Date.now.timeIntervalSince(shown) }
-                if !value.hasPrefix(last) { rewrites += 1 }
+                if !value.hasPrefix(last) {
+                    rewrites += 1
+                    let kept = zip(last, value).prefix { $0 == $1 }.count
+                    changes.append("\(last.dropFirst(max(0, kept - 20))) => \(value.dropFirst(max(0, kept - 20)))")
+                }
                 last = value
             }
             if !savedListening, Date.now.timeIntervalSince(shown) > 15 {
@@ -92,6 +97,7 @@ final class EvalTests: XCTestCase {
         let result: [String: Any] = [
             "first_word_s": firstWord ?? -1,
             "rewrites": rewrites,
+            "changes": changes,
             "final_after_stop_s": settled.timeIntervalSince(ended),
             "text": last,
         ]

@@ -15,6 +15,7 @@ final class WebAudioSource: NSObject, AudioSource {
     private var onBuffer: BufferSink?
     private var onLevel: LevelSink?
     private var samplesReceived = 0
+    private var captured = Data()
 
     private static let origin = URL(string: "https://murmur-keyboard.invalid/")
 
@@ -45,6 +46,7 @@ final class WebAudioSource: NSObject, AudioSource {
         self.onBuffer = onBuffer
         self.onLevel = onLevel
         samplesReceived = 0
+        captured = Data()
         capturing = true
         heartbeat = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.webView.evaluateJavaScript("captureHeartbeat(); 0") }
@@ -77,6 +79,23 @@ final class WebAudioSource: NSObject, AudioSource {
         guard !capturing else { return }
         Diagnostics.log("web capture stopped after \(Double(samplesReceived) / 16_000) s of audio")
         end()
+        Self.keep(captured)
+    }
+
+    private static func keep(_ pcm: Data) {
+        let folder = URL.documentsDirectory.appending(path: "recordings")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var wav = Data("RIFF".utf8)
+        let little = { (value: UInt32) in withUnsafeBytes(of: value.littleEndian) { Data($0) } }
+        wav += little(UInt32(36 + pcm.count))
+        wav += Data("WAVEfmt ".utf8) + little(16) + little(0x0001_0001) + little(16_000) + little(32_000) + little(0x0010_0002)
+        wav += Data("data".utf8) + little(UInt32(pcm.count)) + pcm
+        let name = Date.now.formatted(.iso8601.time(includingFractionalSeconds: false).timeSeparator(.omitted))
+        try? wav.write(to: folder.appending(path: "\(name).wav"))
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        for old in files.sorted { $0.lastPathComponent > $1.lastPathComponent }.dropFirst(6) {
+            try? FileManager.default.removeItem(at: old)
+        }
     }
 
     private func begin() {
@@ -117,13 +136,14 @@ final class WebAudioSource: NSObject, AudioSource {
             ready = true
             if capturing { begin() }
         case "started":
-            Diagnostics.log("web capture started at \(message["sampleRate"] as? NSNumber ?? 0) Hz")
+            Diagnostics.log("web capture started at \(message["sampleRate"] as? NSNumber ?? 0) Hz\(message["warm"] == nil ? "" : ", mic already warm")")
             settleStart()
         case "audio":
             guard onBuffer != nil, let base64 = message["data"] as? String, let data = Data(base64Encoded: base64),
                   let buffer = Self.buffer(from: data)
             else { return }
             samplesReceived += Int(buffer.frameLength)
+            captured.append(data)
             onLevel?(BufferConverter.level(of: buffer))
             onBuffer?(buffer)
         case "interrupted", "failed":
@@ -160,16 +180,36 @@ final class WebAudioSource: NSObject, AudioSource {
     };
     let lastHeartbeat = performance.now();
     window.captureHeartbeat = () => { lastHeartbeat = performance.now(); };
-    let stopCapture = () => {};
-    window.stopCapture = () => stopCapture();
+    const prerollChunks = 15;
+    const warmMs = 10000;
+    let warm = null;
+    let recording = false;
+    window.stopCapture = () => {
+      recording = false;
+      if (!warm) return;
+      clearTimeout(warm.closeTimer);
+      warm.closeTimer = setTimeout(() => warm?.cleanup(), warmMs);
+    };
     window.startCapture = async () => {
+      if (warm) {
+        clearTimeout(warm.closeTimer);
+        lastHeartbeat = performance.now();
+        for (const chunk of warm.preroll.splice(0)) post({ type: 'audio', data: encode(chunk) });
+        recording = true;
+        post({ type: 'started', sampleRate: warm.sampleRate, warm: true });
+        return;
+      }
       let stopping = false, stream, context, source, processor, sink, watchdog;
       const audioSession = navigator.audioSession;
       const previousType = audioSession?.type ?? 'auto';
+      const session = { preroll: [], closeTimer: null, sampleRate: 0 };
       const cleanup = () => {
         if (stopping) return;
         stopping = true;
+        recording = false;
+        if (warm === session) warm = null;
         clearInterval(watchdog);
+        clearTimeout(session.closeTimer);
         if (processor) { processor.onaudioprocess = null; processor.disconnect(); }
         source?.disconnect();
         sink?.disconnect();
@@ -177,17 +217,20 @@ final class WebAudioSource: NSObject, AudioSource {
         context?.close().catch(() => {});
         try { if (audioSession) audioSession.type = previousType; } catch (_) {}
       };
-      const interrupted = reason => { if (!stopping) { cleanup(); post({ type: 'interrupted', reason }); } };
-      stopCapture = cleanup;
+      session.cleanup = cleanup;
+      const interrupted = reason => { if (!stopping) { const wasRecording = recording; cleanup(); if (wasRecording) post({ type: 'interrupted', reason }); } };
+      warm = session;
+      recording = true;
       try {
         try { if (audioSession) audioSession.type = 'play-and-record'; } catch (_) {}
         stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
         });
         if (stopping) { stream.getTracks().forEach(track => track.stop()); return; }
         stream.getAudioTracks()[0].onended = () => interrupted('track-ended');
         context = new AudioContext({ latencyHint: 'interactive' });
         await context.resume();
+        session.sampleRate = context.sampleRate;
         processor = context.createScriptProcessor(1024, 1, 1);
         sink = context.createGain();
         sink.gain.value = 0;
@@ -198,7 +241,7 @@ final class WebAudioSource: NSObject, AudioSource {
         context.onstatechange = () => { if (context.state !== 'running') interrupted('context-' + context.state); };
         if (audioSession) audioSession.onstatechange = () => { if (audioSession.state === 'interrupted') interrupted('audio-session-interrupted'); };
         lastHeartbeat = performance.now();
-        watchdog = setInterval(() => { if (performance.now() - lastHeartbeat > 3000) interrupted('heartbeat-expired'); }, 500);
+        watchdog = setInterval(() => { if (recording && performance.now() - lastHeartbeat > 3000) interrupted('heartbeat-expired'); }, 500);
         const step = context.sampleRate / targetRate;
         let position = 0, sum = 0, count = 0;
         processor.onaudioprocess = event => {
@@ -213,13 +256,25 @@ final class WebAudioSource: NSObject, AudioSource {
               sum = 0; count = 0;
             }
           }
-          if (written > 0) post({ type: 'audio', data: encode(output.subarray(0, written)) });
+          if (written === 0) return;
+          const chunk = output.slice(0, written);
+          if (recording) {
+            post({ type: 'audio', data: encode(chunk) });
+          } else {
+            session.preroll.push(chunk);
+            if (session.preroll.length > prerollChunks) session.preroll.shift();
+          }
         };
+        if (!recording) {
+          session.closeTimer = setTimeout(cleanup, warmMs);
+          return;
+        }
         post({ type: 'started', sampleRate: context.sampleRate });
       } catch (error) {
         if (stopping) return;
+        const wasRecording = recording;
         cleanup();
-        post({ type: 'failed', reason: error.name + ': ' + error.message });
+        if (wasRecording) post({ type: 'failed', reason: error.name + ': ' + error.message });
       }
     };
     post({ type: 'ready' });
