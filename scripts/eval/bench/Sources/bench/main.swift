@@ -3,6 +3,13 @@ import CoreML
 import FluidAudio
 import Foundation
 
+if CommandLine.arguments[1] == "reformat" {
+    let earlier = try JSONDecoder().decode([String: Result].self, from: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2])))
+    try save(earlier.mapValues { Result(phrases: $0.phrases, ms: $0.ms) }, to: URL(fileURLWithPath: CommandLine.arguments[3]))
+    print("reformatted \(earlier.count) clips")
+    exit(0)
+}
+
 let clips = URL(fileURLWithPath: CommandLine.arguments[1])
 let models = URL(fileURLWithPath: CommandLine.arguments[2])
 let terms = try String(contentsOfFile: CommandLine.arguments[3], encoding: .utf8).split(separator: "\n").map(String.init).filter { !$0.isEmpty }
@@ -30,17 +37,27 @@ func loadCtc(from folder: URL) throws -> CtcModels {
     )
 }
 
+let ctcModels = try loadCtc(from: models.appending(path: "parakeet-ctc-110m-coreml"))
+let spotter = CtcKeywordSpotter(models: ctcModels)
 let booster = try await VocabularyBoostingSession(
-    vocabulary: CustomVocabularyContext(terms: terms.map { CustomVocabularyTerm(text: $0) }, minSimilarity: 0.7),
-    ctcModels: loadCtc(from: models.appending(path: "parakeet-ctc-110m-coreml"))
+    vocabulary: CustomVocabularyContext(terms: terms.map(TermCasing.parse).map { CustomVocabularyTerm(text: $0.term, aliases: $0.aliases.isEmpty ? nil : $0.aliases) }, minSimilarity: 0.7),
+    ctcModels: ctcModels,
+    thresholds: .init(cbw: ProcessInfo.processInfo.environment["BOOST_CBW"].flatMap(Float.init) ?? 1)
 )
 let casing = TermCasing(terms)
 
-func recognize(_ audio: [Float]) async throws -> String {
+func recognize(_ audio: [Float]) async throws -> (text: String, confidence: Float) {
+    let audio = ForegroundGate.boosted(audio)
     var state = TdtDecoderState.make(decoderLayers: await manager.decoderLayerCount)
     let result = try await manager.transcribe(audio, decoderState: &state)
     let boosted = await booster.rescore(text: result.text, tokenTimings: result.tokenTimings ?? [], audioSamples: audio)
-    return casing.apply(to: boosted?.text ?? result.text)
+    var text = boosted?.text ?? result.text
+    if DigitRepair.needed(text), let timings = result.tokenTimings {
+        let spot = try await spotter.spotKeywordsWithLogProbs(audioSamples: audio, customVocabulary: CustomVocabularyContext(terms: []))
+        let heard = DigitRepair.ctcWords(logProbs: spot.logProbs, frameDuration: spot.frameDuration, vocabulary: ctcModels.vocabulary, blank: spotter.blankId)
+        text = DigitRepair.repair(text, words: DigitRepair.words(fromPieces: timings.map { ($0.token, $0.startTime, $0.endTime) }), heard: heard)
+    }
+    return (casing.apply(to: text), result.confidence)
 }
 
 func samples(of url: URL) throws -> SampleBuffer {
@@ -62,7 +79,7 @@ func phrases(in samples: SampleBuffer) async throws -> [String] {
         let cut = detector.nextCut(in: samples, after: phraseStart) ?? end
         let lastCut = cut >= end
         var audio = samples.slice(phraseStart..<cut)
-        guard cut - phraseStart >= (lastCut ? minimumSamples / 3 : minimumSamples), gate.keeps(audio) else {
+        guard cut - phraseStart >= (lastCut ? minimumSamples / 3 : minimumSamples), let needed = gate.confidenceNeeded(for: audio) else {
             phraseStart = cut
             continue
         }
@@ -72,21 +89,51 @@ func phrases(in samples: SampleBuffer) async throws -> [String] {
         if audio.count < shortestClip {
             audio += repeatElement(0, count: shortestClip - audio.count)
         }
-        heard.append(try await recognize(audio))
+        let result = try await recognize(audio)
+        if result.confidence >= needed { heard.append(result.text) }
         phraseStart = cut
     }
     return heard
 }
 
-struct Result: Encodable {
+struct Result: Codable {
+    let phrases: [String]
     let heard: String
     let written: String
     let ms: Int
+
+    init(phrases: [String], ms: Int) {
+        self.phrases = phrases
+        heard = phrases.joined(separator: " ")
+        written = typed(phrases)
+        self.ms = ms
+    }
+}
+
+func typed(_ phrases: [String]) -> String {
+    let written = phrases.map(SpokenText.format).filter { !$0.isEmpty }.reduce("") { typed, phrase in
+        guard let last = typed.last else { return phrase }
+        if last.isNewline { return typed + SpokenText.bulleted(phrase.prefix(1).uppercased() + phrase.dropFirst()) }
+        let gap = phrase.first?.isNewline == true ? "" : " "
+        if SpokenText.continues(phrase, after: typed) {
+            return typed.dropLast() + gap + SpokenText.continuing(last == "?" ? SpokenText.asking(phrase) : phrase)
+        }
+        if phrase.first?.isNewline == true, SpokenText.endsListLine(typed) { return typed.dropLast() + phrase }
+        if ".!?".contains(last) { return typed + gap + phrase.prefix(1).uppercased() + phrase.dropFirst() }
+        return typed + gap + SpokenText.continuing(SpokenText.carrying(phrase, sentence: SpokenText.openSentence(in: typed)))
+    }
+    return SpokenText.ending(written.prefix(1).uppercased() + written.dropFirst())
+}
+
+func save(_ results: [String: Result], to output: URL) throws {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+    try encoder.encode(results).write(to: output)
 }
 
 func recognizeLive(_ audio: [Float]) async throws -> String {
     var state = TdtDecoderState.make(decoderLayers: await manager.decoderLayerCount)
-    return SpokenText.format(casing.apply(to: try await manager.transcribe(audio, decoderState: &state).text))
+    return SpokenText.format(casing.apply(to: try await manager.transcribe(ForegroundGate.boosted(audio), decoderState: &state).text))
 }
 
 func chunk(_ audio: ArraySlice<Float>) -> AVAudioPCMBuffer {
@@ -129,7 +176,7 @@ func firstWordDelay(_ all: [Float], refresh: Int, early: Int) async throws -> In
             if cut - phraseStart >= minimumSamples {
                 var audio = samples.slice(phraseStart..<cut)
                 if audio.count < shortestClip { audio += repeatElement(0, count: shortestClip - audio.count) }
-                let text = try await elapsed { try await recognize(audio) }
+                let text = try await elapsed { try await recognize(audio).text }
                 if !SpokenText.format(text).isEmpty, let onset { return now - onset }
             }
             phraseStart = cut
@@ -165,20 +212,14 @@ if CommandLine.arguments.count > 5, CommandLine.arguments[5] == "first-word" {
     exit(0)
 }
 
+let shard = ProcessInfo.processInfo.environment["SHARD"].map { $0.split(separator: "/").compactMap { Int($0) } } ?? [0, 1]
 let names = try FileManager.default.contentsOfDirectory(atPath: clips.path).filter { $0.hasSuffix(".wav") }.sorted()
+    .enumerated().filter { $0.offset % shard[1] == shard[0] }.map(\.element)
 var results: [String: Result] = [:]
 for name in names {
     let started = ContinuousClock.now
     let heard = try await phrases(in: samples(of: clips.appending(path: name)))
-    let written = heard.map(SpokenText.format).filter { !$0.isEmpty }.reduce("") { typed, phrase in
-        let continues = typed.hasSuffix(".") && phrase.first?.isLowercase == true
-        let open = !typed.isEmpty && !".!?".contains(typed.last!)
-        return typed.isEmpty ? phrase : (continues ? String(typed.dropLast()) : typed) + " " + (open || continues ? SpokenText.continuing(phrase) : phrase)
-    }
-    let elapsed = ContinuousClock.now - started
-    results[name] = Result(heard: heard.joined(separator: " "), written: SpokenText.ending(written.prefix(1).uppercased() + written.dropFirst()), ms: Int(elapsed / .milliseconds(1)))
+    results[name] = Result(phrases: heard, ms: Int((ContinuousClock.now - started) / .milliseconds(1)))
 }
-let encoder = JSONEncoder()
-encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-try encoder.encode(results).write(to: output)
+try save(results, to: output)
 print("transcribed \(names.count) clips")

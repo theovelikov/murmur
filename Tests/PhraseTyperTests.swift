@@ -71,6 +71,26 @@ struct PhraseTyperTests {
         #expect(field.text == "We need 280 units. Thanks.")
     }
 
+    @Test func aQuestionCutByAPauseKeepsItsQuestionMark() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.startRecording()
+        typer.show("Can you set the thermostat?", final: true, in: field)
+        typer.show("to 72 degrees.", final: true, in: field)
+        #expect(field.text == "Can you set the thermostat to 72 degrees?")
+        typer.show("please check it.", final: true, in: field)
+        #expect(field.text == "Can you set the thermostat to 72 degrees? Please check it.")
+    }
+
+    @Test func aQuestionFinishedInTheNextPhraseEndsWithAQuestionMark() {
+        let field = FakeField("Hi.")
+        var typer = PhraseTyper()
+        typer.startRecording()
+        typer.show("Do you know if she'd like a ride", final: true, in: field)
+        typer.show("home.", final: true, in: field)
+        #expect(field.text == "Hi. Do you know if she'd like a ride home?")
+    }
+
     @Test func aSpokenNewLineStartsACapitalizedLine() {
         let field = FakeField()
         var typer = PhraseTyper()
@@ -79,6 +99,24 @@ struct PhraseTyperTests {
         typer.show(SpokenText.format("New line."), final: true, in: field)
         typer.show("The eggs.", final: true, in: field)
         #expect(field.text == "Groceries\nThe eggs.")
+    }
+
+    @Test func aShortListLineLosesItsPeriodWhenTheNextPhraseStartsANewLine() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.startRecording()
+        typer.show(SpokenText.format("Groceries, new line eggs."), final: true, in: field)
+        typer.show(SpokenText.format("New line milk."), final: true, in: field)
+        #expect(field.text == "Groceries\nEggs\nMilk.")
+    }
+
+    @Test func aBulletSaidAfterAPauseOnANewLineStartsABulletedLine() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.startRecording()
+        typer.show(SpokenText.format("Tomorrow new line bullet call the vet new line."), final: true, in: field)
+        typer.show("bullet pick up cat food.", final: true, in: field)
+        #expect(field.text == "Tomorrow\n- Call the vet\n- Pick up cat food")
     }
 
     @Test func aPhraseCutMidSentenceDoesNotStartWithACapital() {

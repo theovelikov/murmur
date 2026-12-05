@@ -22,6 +22,7 @@ GraphQL
 tRPC
 gRPC
 WebSocket
+API = A P I
 OAuth
 TypeScript
 JavaScript
@@ -29,7 +30,7 @@ Node.js
 Next.js
 React Native
 React Query
-useEffect
+useEffect = use effect
 useState
 useMemo
 useCallback
@@ -41,7 +42,7 @@ Prettier
 Tailwind
 shadcn
 Zod
-npm
+npm = N P M | NPM
 pnpm
 ts-node
 .nvmrc
@@ -66,7 +67,7 @@ stderr
 regex
 env var
 localhost
-GitHub
+GitHub = get hub | git hub
 GitHub Actions
 pull request
 rebase
@@ -80,7 +81,7 @@ Python
 pytest
 SwiftUI
 SwiftData
-Xcode
+Xcode = X code
 TestFlight
 Core ML
 Neural Engine
@@ -97,7 +98,7 @@ Kafka
 Terraform
 Ubuntu
 macOS
-iOS
+iOS = I O S
 VS Code
 tmux
 zsh

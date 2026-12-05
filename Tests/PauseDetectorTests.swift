@@ -68,16 +68,24 @@ struct PauseDetectorTests {
         #expect(loudness.level(of: chunk(speech, 0)) > 0.5)
     }
 
-    @Test func keepsAShortReplyAfterALongPauseButNotABackgroundVoice() {
+    @Test func keepsAShortReplyAfterALongPauseAQuietPhraseOnlyWhenSureButNotABackgroundVoice() {
         let audio = { (pieces: [(seconds: Double, loudness: Float)]) in
             let samples = Self.buffer(pieces)
             return samples.slice(0..<samples.count)
         }
         var gate = ForegroundGate()
-        let speech = gate.keeps(audio([(1.5, 0.05)]))
-        let reply = gate.keeps(audio([(5.0, 0.001), (0.3, 0.05), (0.6, 0.001)]))
-        let background = gate.keeps(audio([(2.0, 0.01)]))
-        #expect(speech && reply && !background)
+        #expect(gate.confidenceNeeded(for: audio([(1.5, 0.05)])) == 0)
+        #expect(gate.confidenceNeeded(for: audio([(5.0, 0.001), (0.3, 0.05), (0.6, 0.001)])) == 0)
+        #expect(gate.confidenceNeeded(for: audio([(2.0, 0.015)])) == ForegroundGate.sure)
+        #expect(gate.confidenceNeeded(for: audio([(2.0, 0.005)])) == nil)
+    }
+
+    @Test func boostsAQuietPhraseToSpeakingLevelButLeavesSpeechAlone() {
+        let quiet = Self.buffer([(1.0, 0.01)])
+        let loud = Self.buffer([(1.0, 0.2)])
+        let boosted = ForegroundGate.boosted(quiet.slice(0..<quiet.count))
+        #expect(abs(ForegroundGate.voiceLevel(boosted) - 0.1) < 0.01)
+        #expect(ForegroundGate.boosted(loud.slice(0..<loud.count)) == loud.slice(0..<loud.count))
     }
 
     @Test func dotsStayStillWhenTheMicOpensOnSilenceInALouderRoom() {

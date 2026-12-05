@@ -28,7 +28,7 @@ struct CleanupTests {
     }
 
     @Test func bundlesTheDeveloperTerms() {
-        #expect(Preferences.developerTerms.contains("useEffect"))
+        #expect(Preferences.developerTerms.contains("TypeScript"))
         #expect(Preferences.developerTerms.count > 100)
     }
 }

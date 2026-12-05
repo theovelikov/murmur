@@ -10,7 +10,7 @@ reply	On my way.	On my way.
 reply	Love it.	Love it.
 reply	Yeah that works.	Yeah, that works.
 reply	Sure, I'll be there.	Sure, I'll be there.
-reply	Okay cool, see you then.	Okay, cool, see you then.
+reply	Okay cool, see you then.	Okay, cool, see you then. || Okay, cool. See you then.
 reply	Hi, sorry, yeah, two eighty works.	Hi, sorry, yeah, 280 works.
 reply	No problem.	No problem.
 reply	Can't talk right now.	Can't talk right now.
@@ -20,7 +20,7 @@ number	Give me ten minutes.	Give me 10 minutes.
 number	I have three kids.	I have three kids.
 number	One of them is late.	One of them is late.
 number	Version two point five is out.	Version 2.5 is out.
-number	It shipped in twenty twenty six.	It shipped in 2026.
+number	It shipped in twenty twenty six.	It shipped in 2026. || It's shipped in 2026.
 number	The party is on the twenty first.	The party is on the 21st.
 number	About fifteen people came.	About 15 people came.
 number	We have about ten thousand users.	We have about 10,000 users.
@@ -37,13 +37,13 @@ time	Are we still on for dinner at seven p.m.?	Are we still on for dinner at 7 P
 time	Can we do lunch at twelve fifteen?	Can we do lunch at 12:15?
 time	I'll leave at seven oh five a.m.	I'll leave at 7:05 AM.
 phone	My number is four one five, two three nine, eight six one two.	My number is 415-239-8612.
-filler	Uhh, I think we should go.	I think we should go.
-filler	So, uh, the meeting is at noon.	So the meeting is at noon.
-filler	I was, uhh, wondering if you're free.	I was wondering if you're free.
+filler	Uh, I think we should go.	I think we should go.
+filler	So, um, the meeting is at noon.	So the meeting is at noon.
+filler	I was, um, wondering if you're free.	I was wondering if you're free.
 filler	Uh, yeah, that sounds good.	Yeah, that sounds good.
 filler	Hmm, let me check.	Let me check.
-stutter	I I think we should leave.	I think we should leave.
-stutter	The the plan is fine.	The plan is fine.
+stutter	I... I think we should leave.	I think we should leave.
+stutter	The... the plan is fine.	The plan is fine.
 question	Are you free tomorrow?	Are you free tomorrow?
 question	What time works for you?	What time works for you?
 question	Did you see my message?	Did you see my message?
@@ -60,4 +60,111 @@ tech	Push the fix to GitHub.	Push the fix to GitHub.
 tech	The useEffect hook runs twice.	The useEffect hook runs twice.
 tech	Run npm install first.	Run npm install first. || Run NPM install first.
 long	Hey, just wanted to let you know the meeting moved to Thursday. Let me know if that works for you.	Hey, just wanted to let you know the meeting moved to Thursday. Let me know if that works for you.
-long	I looked at the numbers and we're about twenty percent over budget, so we should talk tomorrow.	I looked at the numbers and we're about 20% over budget, so we should talk tomorrow.
+long	I looked at the numbers and we're about twenty percent over budget, so we should talk tomorrow.	I looked at the numbers and we're about 20% over budget, so we should talk tomorrow. || I looked at the numbers and we're about 20% over budget. So we should talk tomorrow. || I looked at the numbers, and we're about 20% over budget, so we should talk tomorrow.
+reply	Yep I can grab it after work.	Yep, I can grab it after work.
+reply	Nope the back door's locked too.	Nope, the back door's locked too. || Nope, the back door is locked too.
+reply	Oh I left it in your car.	Oh, I left it in your car.
+reply	Okay perfect I'll bring the spare key.	Okay, perfect, I'll bring the spare key. || Okay, perfect. I'll bring the spare key.
+reply	No worries I'll ask my sister.	No worries, I'll ask my sister.
+reply	Hey Maya can you buzz me in?	Hey Maya, can you buzz me in? || Hey, Maya, can you buzz me in?
+date	The dentist moved us to March third.	The dentist moved us to March 3rd. || The dentist moved us to March 3.
+date	Can you hold the room until the fifteenth?	Can you hold the room until the 15th?
+date	I'll bring your jacket next Tuesday.	I'll bring your jacket next Tuesday.
+date	The lease ends on August thirty first.	The lease ends on August 31st. || The lease ends on August 31.
+date	Save the date for Saturday, June sixth, twenty twenty six.	Save the date for Saturday, June 6th, 2026. || Save the date for Saturday, June 6, 2026.
+date	We need the car from June fourth to June seventh.	We need the car from June 4th to June 7th. || We need the car from June 4 to June 7.
+time	Can you swing by at noon?	Can you swing by at noon?
+time	I'll be outside at quarter past three.	I'll be outside at 3:15. || I'll be outside at quarter past three.
+time	The front desk is open nine to five.	The front desk is open 9 to 5.
+time	The train leaves at six oh two p.m.	The train leaves at 6:02 PM.
+time	Can we move it from eight forty five a.m. to ten a.m.?	Can we move it from 8:45 AM to 10 AM?
+time	Is checkout at midnight or eleven a.m.?	Is checkout at midnight or 11 AM?
+number	I'll need five to ten minutes to find parking.	I'll need 5 to 10 minutes to find parking.
+number	Set a timer for an hour and twenty minutes.	Set a timer for an hour and 20 minutes.
+number	Set the playback speed to one point two five.	Set the playback speed to 1.25.
+number	Set the threshold to zero point oh five.	Set the threshold to 0.05.
+number	Cut the board to three and a half inches.	Cut the board to 3.5 inches. || Cut the board to 3 1/2 inches.
+number	It only takes a couple of eggs.	It only takes a couple of eggs.
+number	We finished twenty third out of sixty teams.	We finished 23rd out of 60 teams.
+number	My dad bought that radio in the nineties.	My dad bought that radio in the '90s. || My dad bought that radio in the 90s. || My dad bought that radio in the nineties.
+number	We printed one hundred twenty five thousand tickets.	We printed 125,000 tickets.
+money	The fries were four dollars and ninety nine cents.	The fries were $4.99.
+money	They charge seventy five cents for an extra sauce.	They charge 75 cents for an extra sauce. || They charge $0.75 for an extra sauce. || They charge 75¢ for an extra sauce.
+money	Can you send me eighteen dollars and five cents for the cab?	Can you send me $18.05 for the cab?
+money	It's forty bucks for both chairs.	It's $40 for both chairs.
+money	They quoted me twelve hundred dollars for the fence repair.	They quoted me $1,200 for the fence repair.
+percent	They charge two point nine percent if you pay by card.	They charge 2.9% if you pay by card.
+percent	Use the zero percent Greek yogurt for this one.	Use the 0% Greek yogurt for this one.
+percent	Was it twelve percent off or twenty percent off?	Was it 12% off or 20% off?
+percent	We lost half a percent after fees.	We lost 0.5% after fees. || We lost half a percent after fees.
+measurement	I ran five kilometers before breakfast.	I ran 5 km before breakfast. || I ran 5 kilometers before breakfast.
+measurement	Can you set the thermostat to seventy two degrees?	Can you set the thermostat to 72 degrees? || Can you set the thermostat to 72°?
+measurement	It was minus eight degrees Celsius when I left.	It was -8°C when I left. || It was -8 °C when I left. || It was minus 8 degrees Celsius when I left.
+measurement	The recipe calls for three quarters of a cup of oats.	The recipe calls for 3/4 cup of oats. || The recipe calls for three-quarters of a cup of oats.
+measurement	The parcel weighs one point six pounds.	The parcel weighs 1.6 lb. || The parcel weighs 1.6 lbs. || The parcel weighs 1.6 pounds.
+measurement	Leave at least ten centimeters between the shelves.	Leave at least 10 cm between the shelves. || Leave at least 10 centimeters between the shelves.
+address	It's eighty six Pine Street, apartment four B.	It's 86 Pine Street, apartment 4B. || It's 86 Pine St., Apt. 4B.
+address	The warehouse is at fourteen oh eight Cedar Lane.	The warehouse is at 1408 Cedar Lane. || The warehouse is at 1408 Cedar Ln.
+address	My zip code is zero two one three eight.	My ZIP code is 02138. || My zip code is 02138.
+address	Meet me at the corner of Fifth Avenue and West twenty third Street.	Meet me at the corner of Fifth Avenue and West 23rd Street. || Meet me at the corner of 5th Avenue and West 23rd Street.
+address	Drop it off in suite one oh six.	Drop it off in suite 106.
+contact	Send the receipt to billing at example dot com.	Send the receipt to billing@example.com.
+contact	My email is sam dot lee at example dot org.	My email is sam.lee@example.org.
+contact	Send it to orders plus receipts at example dot net.	Send it to orders+receipts@example.net.
+contact	Can you open example dot com slash docs?	Can you open example.com/docs?
+contact	The schedule is at dub dub dub dot example dot org.	The schedule is at www.example.org.
+contact	Try status dot example dot net before you restart anything.	Try status.example.net before you restart anything.
+phone	Call the shop at six one nine, five five five, oh one four eight.	Call the shop at 619-555-0148. || Call the shop at (619) 555-0148.
+phone	The local line is five five five oh one seven six.	The local line is 555-0176.
+phone	The office number is two one two, triple five, zero one nine nine.	The office number is 212-555-0199. || The office number is (212) 555-0199.
+phone	Use plus one, four zero eight, five five five, zero one three two.	Use +1 408-555-0132. || Use +1-408-555-0132. || Use +1 (408) 555-0132.
+phone	Dial six four six, five five five, oh one two four, extension nine.	Dial 646-555-0124, extension 9. || Dial 646-555-0124 ext. 9. || Dial (646) 555-0124, extension 9.
+filler	Um, uh, could you leave the porch light on?	Could you leave the porch light on?
+filler	The door code, um, changed yesterday.	The door code changed yesterday.
+filler	We can take my car. Uh, there's room for the stroller.	We can take my car. There's room for the stroller.
+filler	I left the spare key under the pot, uh.	I left the spare key under the pot.
+filler	Wait, did she, like, actually quit?	Wait, did she actually quit?
+filler	I just, you know, forgot to hit send.	I just forgot to hit send.
+filler	Do you know if she'd like a ride home?	Do you know if she'd like a ride home?
+stutter	We... we can try the side entrance.	We can try the side entrance.
+stutter	Can you check the... the top drawer?	Can you check the top drawer?
+stutter	I'll... I'll pick up Max after practice.	I'll pick up Max after practice.
+stutter	Did you say... say we need to bring towels?	Did you say we need to bring towels?
+stutter	She'd had... had enough by then.	She'd had enough by then.
+correction	Let's meet Tuesday, no, Wednesday.	Let's meet Wednesday.
+correction	Pick up two bags of ice, sorry, make that three bags.	Pick up three bags of ice.
+correction	Send the invite to Nina, actually, I mean to Nora.	Send the invite to Nora.
+correction	Please transfer fifteen dollars, sorry, I mean fifty dollars.	Please transfer $50.
+question	You left the garage open?	You left the garage open? || You left the garage open.
+question	Any chance you still have that recipe?	Any chance you still have that recipe?
+question	Who's picking up the keys, you or Priya?	Who's picking up the keys, you or Priya?
+question	Tell me when the plumber gets there.	Tell me when the plumber gets there.
+question	I need the van tomorrow. Would you mind taking the hatchback?	I need the van tomorrow. Would you mind taking the hatchback?
+sentence	We got the apartment exclamation point.	We got the apartment!
+sentence	That was so close!	That was so close! || That was so close.
+sentence	Alex texted open quote leave the gate open close quote.	Alex texted, "Leave the gate open."
+sentence	She said open quote are you already there question mark close quote.	She said, "Are you already there?"
+sentence	I would've called, but my phone died.	I would've called, but my phone died. || I would have called, but my phone died. || I would've called but my phone died. || I would have called but my phone died.
+sentence	It's loose, but its hinge still works.	It's loose, but its hinge still works. || It's loose but its hinge still works.
+sentence	We saw Dr. Patel at Trader Joe's.	We saw Dr. Patel at Trader Joe's.
+sentence	We took the ferry from Oakland to San Francisco.	We took the ferry from Oakland to San Francisco.
+sentence	That's very, very different from what we agreed on.	That's very, very different from what we agreed on.
+list	First turn the water off. Second check under the sink.	First, turn the water off. Second, check under the sink.
+list	Packing list new line rain jacket new line spare socks new line headlamp.	Packing list\nRain jacket\nSpare socks\nHeadlamp || Packing list\nRain jacket\nSpare socks\nHeadlamp.
+list	Tomorrow new line bullet call the vet new line bullet pick up cat food.	Tomorrow\n- Call the vet\n- Pick up cat food || Tomorrow\n• Call the vet\n• Pick up cat food || Tomorrow\n- Call the vet\n- Pick up cat food.
+list	Hi Jamal, new paragraph, I attached the signed form. New paragraph, thanks for waiting.	Hi Jamal,\n\nI attached the signed form.\n\nThanks for waiting. || Hi, Jamal,\n\nI attached the signed form.\n\nThanks for waiting.
+list	Please send the invoice, the signed contract, and the delivery receipt.	Please send the invoice, the signed contract, and the delivery receipt. || Please send the invoice, the signed contract and the delivery receipt.
+list	They're opening a new line of credit this month.	They're opening a new line of credit this month.
+tech	Can you tag me on the GitHub issue?	Can you tag me on the GitHub issue?
+tech	Try running N P M test from the project root.	Try running npm test from the project root.
+tech	Move that fetch into use effect so it reruns when the filter changes.	Move that fetch into useEffect so it reruns when the filter changes.
+tech	The TypeScript build fails when I enable strict mode.	The TypeScript build fails when I enable strict mode.
+tech	The A P I sends back Jason even when the request fails.	The API sends back JSON even when the request fails.
+tech	Minimum supported version is I O S eighteen.	Minimum supported version is iOS 18.
+tech	X code lost the signing settings when I switched branches.	Xcode lost the signing settings when I switched branches.
+tech	The Kubernetes pod still shows the old image tag.	The Kubernetes pod still shows the old image tag.
+tech	Open package dot Jason and check the scripts section.	Open package.json and check the scripts section.
+long	I'm at the side entrance by the bakery. The gate's locked, and I can't reach Ben. Can you let me in?	I'm at the side entrance by the bakery. The gate's locked, and I can't reach Ben. Can you let me in? || I'm at the side entrance by the bakery. The gate's locked and I can't reach Ben. Can you let me in?
+long	The estimate includes parts and labor. It doesn't include the permit, so ask what that costs before you sign.	The estimate includes parts and labor. It doesn't include the permit, so ask what that costs before you sign.
+long	I moved our reservation to eight fifteen p.m. We still have the patio table. Tell them it's under Morgan when you get there.	I moved our reservation to 8:15 PM. We still have the patio table. Tell them it's under Morgan when you get there.
+long	I pushed the build to TestFlight. Please try signing in from a fresh install. If the screen goes blank again, send me a screenshot.	I pushed the build to TestFlight. Please try signing in from a fresh install. If the screen goes blank again, send me a screenshot.

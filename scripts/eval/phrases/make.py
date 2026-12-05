@@ -1,27 +1,25 @@
 import json
-import subprocess
 import sys
-import tempfile
 import wave
 from pathlib import Path
 
 import numpy as np
+from kokoro_onnx import Kokoro
+from scipy.signal import resample_poly
 
 here = Path(__file__).parent
 out = Path(sys.argv[1])
+kokoro = Path(sys.argv[2])
 out.mkdir(parents=True, exist_ok=True)
 rate = 16_000
-voices = ["Samantha", "Daniel", "Karen"]
+voices = ["af_heart", "am_michael", "bf_emma", "bm_george"]
 rng = np.random.default_rng(7)
-scratch = Path(tempfile.mkdtemp())
+tts = Kokoro(str(kokoro / "kokoro-v1.0.onnx"), str(kokoro / "voices-v1.0.bin"))
 
 
 def speak(text, voice):
-    aiff, wav = scratch / "say.aiff", scratch / "say.wav"
-    subprocess.run(["say", "-v", voice, "-o", str(aiff), text], check=True)
-    subprocess.run(["afconvert", "-f", "WAVE", "-d", f"LEI16@{rate}", "-c", "1", str(aiff), str(wav)], check=True)
-    with wave.open(str(wav)) as w:
-        audio = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768
+    audio, source_rate = tts.create(text, voice=voice, lang="en-gb" if voice.startswith("b") else "en-us")
+    audio = resample_poly(audio, rate, source_rate).astype(np.float32)
     voiced = np.flatnonzero(np.abs(audio) > 0.01)
     return audio[voiced[0]:voiced[-1] + 1] if len(voiced) else audio
 
@@ -47,7 +45,7 @@ babble_lines = [
     "Did you see the game last night? I could not believe that last play, honestly it was unreal.",
     "We should probably order more coffee for the office, we are almost out again this week.",
 ]
-babble = sum(np.resize(speak(line, voice), rate * 30) for line, voice in zip(babble_lines, ["Fred", "Moira", "Tessa"]))
+babble = sum(np.resize(speak(line, voice), rate * 30) for line, voice in zip(babble_lines, ["af_sarah", "am_adam", "bf_isabella"]))
 babble = babble / rms(babble)
 
 

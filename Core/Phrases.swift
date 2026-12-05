@@ -64,13 +64,19 @@ struct PauseDetector {
 struct TermCasing: Sendable {
     private let fixes: [(pattern: NSRegularExpression, term: String)]
 
-    init(_ terms: [String]) {
-        fixes = terms
-            .filter { $0.dropFirst().contains(where: \.isUppercase) }
-            .compactMap { term in
-                let pattern = "(?<![\\w.])" + NSRegularExpression.escapedPattern(for: term) + "(?![\\w])"
-                return (try? NSRegularExpression(pattern: pattern, options: .caseInsensitive)).map { ($0, term) }
-            }
+    init(_ entries: [String]) {
+        fixes = entries.map(Self.parse).flatMap { term, aliases in
+            ((term.dropFirst().contains(where: \.isUppercase) ? [term] : []) + aliases).map { (spelling: $0, term: term) }
+        }.compactMap { spelling, term in
+            let pattern = "(?<![\\w.])" + NSRegularExpression.escapedPattern(for: spelling) + "(?![\\w])"
+            return (try? NSRegularExpression(pattern: pattern, options: .caseInsensitive)).map { ($0, term) }
+        }
+    }
+
+    static func parse(_ entry: String) -> (term: String, aliases: [String]) {
+        let parts = entry.components(separatedBy: " = ")
+        let aliases = parts.dropFirst().joined(separator: " = ").split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        return (parts[0].trimmingCharacters(in: .whitespaces), aliases)
     }
 
     func apply(to text: String) -> String {
@@ -82,13 +88,27 @@ struct TermCasing: Sendable {
 
 struct ForegroundGate {
     static let share: Float = 0.4
+    static let quietShare: Float = 0.2
+    static let sure: Float = 0.9
     private var loudest: Float = 0
 
-    mutating func keeps(_ audio: [Float]) -> Bool {
+    mutating func confidenceNeeded(for audio: [Float]) -> Float? {
         let level = Self.voiceLevel(audio)
         loudest = max(loudest, level)
-        return level >= loudest * Self.share
+        if level >= loudest * Self.share { return 0 }
+        return level >= loudest * Self.quietShare ? Self.sure : nil
     }
+
+    static func boosted(_ audio: [Float]) -> [Float] {
+        let level = voiceLevel(audio)
+        guard level > 0 else { return audio }
+        let gain = min(maximumGain, spokenLevel / level)
+        return gain >= minimumGain ? audio.map { max(-1, min(1, $0 * gain)) } : audio
+    }
+
+    private static let spokenLevel: Float = 0.1
+    private static let minimumGain: Float = 2
+    private static let maximumGain: Float = 20
 
     static func voiceLevel(_ audio: [Float]) -> Float {
         let window = PauseDetector.window
@@ -97,5 +117,89 @@ struct ForegroundGate {
         }.sorted()
         guard !levels.isEmpty else { return 0 }
         return levels[max(0, levels.count - 3)]
+    }
+}
+
+struct TimedWord: Equatable {
+    let text: String
+    let start: Double
+    let end: Double
+
+    var middle: Double { (start + end) / 2 }
+    var digit: Int? { DigitRepair.value(of: text) }
+}
+
+enum DigitRepair {
+    private static let names = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
+    private static let boundary = "\u{2581}"
+
+    static func value(of word: String) -> Int? {
+        let key = word.lowercased().trimmingCharacters(in: .punctuationCharacters)
+        return key == "oh" || key == "o" ? 0 : names.firstIndex(of: key)
+    }
+
+    static func needed(_ text: String) -> Bool {
+        text.split(separator: " ").count { value(of: String($0)) != nil } >= 2
+    }
+
+    static func words(fromPieces pieces: [(token: String, start: Double, end: Double)]) -> [TimedWord] {
+        var words: [TimedWord] = []
+        for piece in pieces {
+            let text = piece.token.replacingOccurrences(of: boundary, with: "").trimmingCharacters(in: .whitespaces)
+            if piece.token.hasPrefix(boundary) || piece.token.hasPrefix(" ") || words.isEmpty {
+                words.append(TimedWord(text: text, start: piece.start, end: piece.end))
+            } else if let last = words.popLast() {
+                words.append(TimedWord(text: last.text + text, start: last.start, end: piece.end))
+            }
+        }
+        return words.filter { !$0.text.isEmpty }
+    }
+
+    static func ctcWords(logProbs: [[Float]], frameDuration: Double, vocabulary: [Int: String], blank: Int) -> [TimedWord] {
+        var pieces: [(token: String, start: Double, end: Double)] = []
+        var previous = -1
+        for (frame, scores) in logProbs.enumerated() {
+            guard let best = scores.indices.max(by: { scores[$0] < scores[$1] }) else { continue }
+            if best != blank, best != previous, let token = vocabulary[best] {
+                pieces.append((token, Double(frame) * frameDuration, Double(frame + 1) * frameDuration))
+            }
+            previous = best
+        }
+        return words(fromPieces: pieces)
+    }
+
+    static func repair(_ text: String, words: [TimedWord], heard: [TimedWord]) -> String {
+        let fills = words.indices.compactMap { index -> [Int]? in
+            guard let digit = words[index].digit else { return nil }
+            return fill(after: index, in: words, heard: heard).map { [digit] + $0 } ?? [digit]
+        }
+        let spoken = text.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
+        guard spoken.count { value(of: $0) != nil } == fills.count, fills.contains(where: { $0.count > 1 }) else { return text }
+        var remaining = fills[...]
+        return spoken.map { word in
+            guard value(of: word) != nil, let fill = remaining.popFirst(), fill.count > 1 else { return word }
+            let lead = word.prefix { !$0.isLetter }
+            let tail = word.reversed().prefix { !$0.isLetter }.reversed()
+            let core = word.dropFirst(lead.count).dropLast(tail.count)
+            let extra = fill.dropFirst().map { names[$0] }.joined(separator: " ")
+            return lead + core + " " + extra + String(tail)
+        }.joined(separator: " ")
+    }
+
+    private static func fill(after index: Int, in words: [TimedWord], heard: [TimedWord]) -> [Int]? {
+        let word = words[index]
+        guard let digit = word.digit,
+              let match = heard.indices.filter({ heard[$0].digit == digit && abs(heard[$0].middle - word.middle) < 0.5 })
+                .min(by: { abs(heard[$0].middle - word.middle) < abs(heard[$1].middle - word.middle) })
+        else { return nil }
+        let next = index + 1 < words.count ? words[index + 1].digit : nil
+        var extra: [Int] = []
+        for following in heard[(match + 1)...] {
+            guard let value = following.digit else { break }
+            if value == next { return extra.isEmpty ? nil : extra }
+            extra.append(value)
+            if extra.count > 3 { return nil }
+        }
+        return !extra.isEmpty && extra.allSatisfy { $0 == digit } ? extra : nil
     }
 }

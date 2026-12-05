@@ -20,6 +20,9 @@ struct PhraseTyper {
     private var flushed: [Substring]?
     private var replaced = ""
     private var mayReplace = true
+    private var asked = false
+    private var opened = ""
+    private var onNewLine = false
 
     mutating func show(_ text: String, final: Bool, in target: TypingTarget) {
         defer { if final { finishPhrase() } }
@@ -83,13 +86,19 @@ struct PhraseTyper {
         if typed.isEmpty {
             guard !text.isEmpty else { return }
             begin(after: target.textBefore)
-            if earlier.hasSuffix("."), text.first?.isLowercase == true, target.selection.isEmpty, target.textBefore.hasSuffix(earlier.suffix(8)) {
+            if SpokenText.continues(text, after: earlier), target.selection.isEmpty, target.textBefore.hasSuffix(earlier.suffix(8)) {
+                asked = earlier.last == "?"
                 target.deleteBackward()
                 earlier.removeLast()
                 capitalize = false
+            } else if text.first?.isNewline == true, SpokenText.endsListLine(earlier), target.selection.isEmpty, target.textBefore.hasSuffix(earlier.suffix(8)) {
+                target.deleteBackward()
+                earlier.removeLast()
             }
         }
-        let cased = capitalize ? (Self.keepsCase(text) ? text : text.prefix(1).uppercased() + text.dropFirst()) : SpokenText.continuing(text)
+        let text = onNewLine ? SpokenText.bulleted(text) : text
+        let carried = asked ? SpokenText.asking(text) : opened.isEmpty ? text : SpokenText.carrying(text, sentence: opened)
+        let cased = capitalize ? (Self.keepsCase(text) ? text : text.prefix(1).uppercased() + text.dropFirst()) : SpokenText.continuing(carried)
         let wanted = text.isEmpty ? "" : (text.first?.isNewline == true ? "" : lead) + cased
         let kept = zip(typed, wanted).prefix { $0 == $1 }.count
         let stale = typed.count - kept
@@ -141,6 +150,8 @@ struct PhraseTyper {
         lead = before.last.map { $0.isWhitespace ? "" : " " } ?? ""
         let trimmed = before.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"'”’)]")))
         capitalize = before.last?.isNewline == true || (trimmed.last.map { ".!?".contains($0) } ?? true)
+        opened = capitalize ? "" : SpokenText.openSentence(in: before)
+        onNewLine = before.last?.isNewline == true
     }
 
     private mutating func finishPhrase() {
@@ -150,6 +161,9 @@ struct PhraseTyper {
 
     private mutating func reset() {
         typed = ""
+        asked = false
+        opened = ""
+        onNewLine = false
         detached = false
         guess = []
         settled = []

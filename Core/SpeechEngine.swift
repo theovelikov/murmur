@@ -28,15 +28,21 @@ final class SpeechEngine {
     private(set) var state: ModelState = .idle
 
     @ObservationIgnored private var recognizer: Task<AsrManager, Error>?
-    @ObservationIgnored private var boosting: Task<VocabularyBoostingSession?, Never>?
+    @ObservationIgnored private var boosting: Task<Booster?, Never>?
     @ObservationIgnored private var boostedTerms: [String] = []
-    @ObservationIgnored private var readyBooster: VocabularyBoostingSession?
+    @ObservationIgnored private var readyBooster: Booster?
     @ObservationIgnored private var recording: Recording?
 
     nonisolated static let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
     private static let minimumSamples = 4_800
     private static let closingSilence = 6_400
     private static let shortestClip = 20_000
+
+    struct Booster: Sendable {
+        let session: VocabularyBoostingSession
+        let spotter: CtcKeywordSpotter
+        let vocabulary: [Int: String]
+    }
 
     private final class Recording {
         let samples = SampleBuffer()
@@ -106,14 +112,15 @@ final class SpeechEngine {
                 if let cut = detector.nextCut(in: samples, after: phraseStart) ?? (finished ? end : nil) {
                     var text = ""
                     var audio = samples.slice(phraseStart..<cut)
-                    if cut - phraseStart >= (finished ? Self.minimumSamples / 3 : Self.minimumSamples), gate.keeps(audio) {
+                    if cut - phraseStart >= (finished ? Self.minimumSamples / 3 : Self.minimumSamples), let needed = gate.confidenceNeeded(for: audio) {
                         if finished, cut - detector.lastSpeech <= 2 * PauseDetector.window {
                             audio += repeatElement(0, count: Self.closingSilence)
                         }
                         if audio.count < Self.shortestClip {
                             audio += repeatElement(0, count: Self.shortestClip - audio.count)
                         }
-                        text = tidy((try? await Self.recognize(audio, with: manager, boosting: readyBooster)) ?? "")
+                        let heard = try? await Self.recognize(audio, with: manager, boosting: readyBooster)
+                        text = tidy(heard.map { $0.confidence >= needed ? $0.text : "" } ?? "")
                         if finished, cut >= end { text = SpokenText.ending(text) }
                     }
                     if Task.isCancelled { return }
@@ -127,9 +134,9 @@ final class SpeechEngine {
                 if end - phraseStart >= Self.minimumSamples, end - heard >= (spoke ? refreshSamples : refreshSamples / 2), detector.lastSpeech > heard {
                     heard = end
                     let audio = samples.slice(phraseStart..<end)
-                    if gate.keeps(audio), let text = try? await Self.recognize(audio, with: manager, boosting: nil),
-                       !Task.isCancelled {
-                        let tidied = tidy(text)
+                    if let needed = gate.confidenceNeeded(for: audio), let heard = try? await Self.recognize(audio, with: manager, boosting: nil),
+                       heard.confidence >= needed, !Task.isCancelled {
+                        let tidied = tidy(heard.text)
                         spoke = spoke || !tidied.isEmpty
                         continuation.yield(Pass(text: tidied, final: false))
                     }
@@ -177,15 +184,15 @@ final class SpeechEngine {
         }
     }
 
-    @concurrent nonisolated private static func loadBoosting(_ terms: [String]) async -> VocabularyBoostingSession? {
+    @concurrent nonisolated private static func loadBoosting(_ terms: [String]) async -> Booster? {
         guard !terms.isEmpty else { return nil }
         let started = ContinuousClock.now
         do {
             let ctc = try loadCtcOnCpu(from: BundledModels.vocabulary)
-            let vocabulary = CustomVocabularyContext(terms: terms.map { CustomVocabularyTerm(text: $0) }, minSimilarity: 0.7)
-            let session = try await VocabularyBoostingSession(vocabulary: vocabulary, ctcModels: ctc)
+            let vocabulary = CustomVocabularyContext(terms: terms.map(TermCasing.parse).map { CustomVocabularyTerm(text: $0.term, aliases: $0.aliases.isEmpty ? nil : $0.aliases) }, minSimilarity: 0.7)
+            let session = try await VocabularyBoostingSession(vocabulary: vocabulary, ctcModels: ctc, thresholds: .init(cbw: 1))
             Diagnostics.log("vocabulary ready after \(ContinuousClock.now - started)")
-            return session
+            return Booster(session: session, spotter: CtcKeywordSpotter(models: ctc), vocabulary: ctc.vocabulary)
         } catch {
             Diagnostics.log("vocabulary failed: \(Diagnostics.describe(error))")
             return nil
@@ -205,13 +212,17 @@ final class SpeechEngine {
         )
     }
 
-    private static func recognize(_ audio: [Float], with manager: AsrManager, boosting: VocabularyBoostingSession?) async throws -> String {
+    private static func recognize(_ audio: [Float], with manager: AsrManager, boosting: Booster?) async throws -> (text: String, confidence: Float) {
+        let audio = ForegroundGate.boosted(audio)
         var state = TdtDecoderState.make(decoderLayers: await manager.decoderLayerCount)
         let result = try await manager.transcribe(audio, decoderState: &state)
-        guard let boosting,
-              let boosted = await boosting.rescore(text: result.text, tokenTimings: result.tokenTimings ?? [], audioSamples: audio)
-        else { return result.text }
-        return boosted.text
+        guard let boosting else { return (result.text, result.confidence) }
+        let text = await boosting.session.rescore(text: result.text, tokenTimings: result.tokenTimings ?? [], audioSamples: audio)?.text ?? result.text
+        guard DigitRepair.needed(text), let timings = result.tokenTimings,
+              let spot = try? await boosting.spotter.spotKeywordsWithLogProbs(audioSamples: audio, customVocabulary: CustomVocabularyContext(terms: []))
+        else { return (text, result.confidence) }
+        let heard = DigitRepair.ctcWords(logProbs: spot.logProbs, frameDuration: spot.frameDuration, vocabulary: boosting.vocabulary, blank: boosting.spotter.blankId)
+        return (DigitRepair.repair(text, words: DigitRepair.words(fromPieces: timings.map { ($0.token, $0.startTime, $0.endTime) }), heard: heard), result.confidence)
     }
 }
 
