@@ -47,6 +47,11 @@ final class KeyboardViewController: UIInputViewController {
             guard let self else { return }
             typer.show(text, final: final, in: ProxyTarget(proxy: textDocumentProxy))
         }
+        dictation.startTyping = { [weak self] in self?.typer.startRecording() }
+        dictation.cancelTyping = { [weak self] in
+            guard let self else { return }
+            typer.discardRecording(in: ProxyTarget(proxy: textDocumentProxy))
+        }
         heartbeat = Task { [dictation] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5))

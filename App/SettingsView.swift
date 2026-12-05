@@ -14,13 +14,14 @@ struct SettingsView: View {
                     Toggle("Start listening when Murmur opens", isOn: $autoStart)
                 }
                 Section {
-                    Toggle("Polish with Claude after copying", isOn: $polish)
+                    Toggle("Polish with Claude after copying", isOn: Binding(get: { polish && !apiKey.isEmpty }, set: { polish = $0 }))
+                        .disabled(apiKey.isEmpty)
                     SecureField("Anthropic API key", text: $apiKey)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .onChange(of: apiKey) { Keychain.save(apiKey: apiKey) }
                 } footer: {
-                    Text("Speech becomes text on this iPhone, even offline. With a key, Claude then cleans up tech terms and punctuation and swaps the result onto your clipboard.")
+                    Text(apiKey.isEmpty ? "Add an Anthropic API key to turn on polish. Speech still becomes text on this iPhone, even offline." : "Speech becomes text on this iPhone, even offline. With a key, Claude then cleans up tech terms and punctuation and swaps the result onto your clipboard.")
                 }
                 Section {
                     TextField("Names, jargon, product names", text: $vocabulary, axis: .vertical)

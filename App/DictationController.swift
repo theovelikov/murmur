@@ -163,8 +163,9 @@ final class DictationController {
         if polishing === dictation { polishing = nil }
     }
 
-    func copy(_ dictation: Dictation, original: Bool = false) {
+    func copy(_ dictation: Dictation, original: Bool) {
         UIPasteboard.general.string = original ? dictation.raw : dictation.text
+        if dictation === current { polishedCopied = !original && dictation.polished != nil }
     }
 
     private func show(_ pass: SpeechEngine.Pass) {

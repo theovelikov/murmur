@@ -19,10 +19,10 @@ struct ContentView: View {
         VStack(spacing: 0) {
             CallHeader(controller: controller, copied: copied)
                 .padding(.top, 36)
-            Transcript(controller: controller, showOriginal: $showOriginal) { copy($0) }
+            Transcript(controller: controller, showOriginal: $showOriginal) { copy($0, original: showOriginal) }
                 .padding(.bottom, 20)
             CallControls(controller: controller, copied: copied, sheet: $sheet) {
-                if let current = controller.current { copy(current) }
+                if let current = controller.current { copy(current, original: showOriginal) }
             }
             .padding(.bottom, 20)
         }
@@ -31,9 +31,10 @@ struct ContentView: View {
         .preferredColorScheme(.dark)
         .sensoryFeedback(.impact(weight: .medium), trigger: controller.phase == .listening)
         .sensoryFeedback(.success, trigger: copied) { _, copied in copied }
+        .sensoryFeedback(.success, trigger: controller.current?.id) { _, id in id != nil }
         .sheet(item: $sheet) { sheet in
             switch sheet {
-            case .recents: RecentsView { copy($0) }
+            case .recents: RecentsView { copy($0, original: false) }
             case .settings: SettingsView()
             }
         }
@@ -44,8 +45,8 @@ struct ContentView: View {
         .onChange(of: controller.current?.id) { showOriginal = false }
     }
 
-    private func copy(_ item: Dictation) {
-        controller.copy(item, original: showOriginal)
+    private func copy(_ item: Dictation, original: Bool) {
+        controller.copy(item, original: original)
         copied = true
         Task {
             try? await Task.sleep(for: .seconds(1.2))
@@ -127,7 +128,7 @@ private struct CallHeader: View {
             } else if current.polished != nil, controller.polishedCopied {
                 Text("Polished and copied")
             } else if controller.polishFailed {
-                Text("Copied · couldn't polish, offline?")
+                Text("Copied · couldn't polish. Check your connection or API key.")
             } else {
                 Text("Copied")
             }

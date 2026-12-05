@@ -2,7 +2,9 @@ import SwiftUI
 
 struct VoiceCard: View {
     let dictation: LiveDictation
-    let canListen: Bool
+    var canListen = true
+    var listeningHint = "Tap when you're done"
+    var finishingHint = "Finishing…"
     @Environment(\.colorScheme) private var colorScheme
 
     private var palette: VoicePalette { VoicePalette(colorScheme) }
@@ -23,22 +25,24 @@ struct VoiceCard: View {
         .background(palette.surface, in: .rect(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(palette.border, lineWidth: 1))
         .contentShape(.rect(cornerRadius: 16))
-        .onTapGesture {
-            guard canListen else { return }
-            Task { await dictation.toggle() }
-        }
+        .onTapGesture(perform: toggle)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(dictation.isActive ? "Finish dictation" : "Start dictation")
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { Task { await dictation.toggle() } }
+        .accessibilityAction { toggle() }
+    }
+
+    private func toggle() {
+        guard canListen, dictation.phase != .finishing else { return }
+        Task { await dictation.toggle() }
     }
 
     private var caption: String {
         switch dictation.phase {
         case .idle: canListen ? "Tap to talk" : " "
         case .starting: "Starting mic…"
-        case .listening: "Tap when you're done"
-        case .finishing: "Finishing…"
+        case .listening: listeningHint
+        case .finishing: finishingHint
         }
     }
 
@@ -59,7 +63,7 @@ struct VoiceCard: View {
                         Text(verbatim: String(format: "%d:%02d", seconds / 60, seconds % 60))
                             .font(.footnote)
                             .monospacedDigit()
-                            .foregroundStyle(palette.faint)
+                            .foregroundStyle(palette.muted)
                     }
                 }
                 if dictation.isActive {
@@ -77,7 +81,6 @@ struct VoicePalette {
     let surface: Color
     let border: Color
     let muted: Color
-    let faint: Color
 
     init(_ scheme: ColorScheme) {
         let dark = scheme == .dark
@@ -86,7 +89,6 @@ struct VoicePalette {
         surface = dark ? Color(red: 0.17, green: 0.163, blue: 0.167) : .white
         border = Color(white: 0.5).opacity(0.2)
         muted = (dark ? Color(white: 0.96) : Color(white: 0.1)).opacity(0.6)
-        faint = Color(white: 0.5)
     }
 }
 

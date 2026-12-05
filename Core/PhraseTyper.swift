@@ -10,6 +10,7 @@ protocol TypingTarget {
 @MainActor
 struct PhraseTyper {
     private var typed = ""
+    private var earlier = ""
     private var lead = ""
     private var capitalize = false
     private var detached = false
@@ -17,7 +18,7 @@ struct PhraseTyper {
     private var settled: [Substring] = []
 
     mutating func show(_ text: String, final: Bool, in target: TypingTarget) {
-        defer { if final { reset() } }
+        defer { if final { finishPhrase() } }
         guard !detached else { return }
         let words = text.split(separator: " ")
         if final {
@@ -31,10 +32,23 @@ struct PhraseTyper {
     }
 
     mutating func flush(in target: TypingTarget) {
-        guard !detached else { return }
+        guard !detached, !typed.isEmpty || !guess.isEmpty else { return }
         if guess.count > settled.count, guess.starts(with: settled) { settled = guess }
         write(settled.joined(separator: " "), in: target)
         detached = true
+    }
+
+    mutating func startRecording() {
+        earlier = ""
+        reset()
+    }
+
+    mutating func discardRecording(in target: TypingTarget) {
+        let mine = earlier + (detached ? "" : typed)
+        if !mine.isEmpty, target.textBefore.hasSuffix(mine) {
+            for _ in mine { target.deleteBackward() }
+        }
+        startRecording()
     }
 
     private mutating func write(_ text: String, in target: TypingTarget) {
@@ -59,6 +73,11 @@ struct PhraseTyper {
         lead = before.last.map { $0.isWhitespace ? "" : " " } ?? ""
         let trimmed = before.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"'”’)]")))
         capitalize = trimmed.last.map { ".!?".contains($0) } ?? true
+    }
+
+    private mutating func finishPhrase() {
+        earlier = detached ? "" : earlier + typed
+        reset()
     }
 
     private mutating func reset() {

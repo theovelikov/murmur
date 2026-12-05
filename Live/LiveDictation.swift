@@ -24,6 +24,8 @@ final class LiveDictation {
 
     @ObservationIgnored var insert: (String) -> Void = { _ in }
     @ObservationIgnored var typePhrase: (_ text: String, _ final: Bool) -> Void = { _, _ in }
+    @ObservationIgnored var startTyping: () -> Void = {}
+    @ObservationIgnored var cancelTyping: () -> Void = {}
     @ObservationIgnored private let delivery: Delivery
     @ObservationIgnored private let refreshSamples: Int
     @ObservationIgnored private let makeSource: () -> AudioSource
@@ -60,6 +62,7 @@ final class LiveDictation {
         errorMessage = nil
         transcript = ""
         committed = []
+        startTyping()
         Diagnostics.log("start: model \(engine.state)")
         phase = .starting
         MicRelease.request(.app)
@@ -110,6 +113,7 @@ final class LiveDictation {
             insert(text)
         }
         Diagnostics.log("finished with \(text.split(separator: " ").count) words")
+        if text.isEmpty, errorMessage == nil { errorMessage = "Didn't catch that. Tap to try again." }
         transcript = ""
         phase = .idle
     }
@@ -128,6 +132,7 @@ final class LiveDictation {
         engine.cancel()
         writer?.cancel()
         writer = nil
+        cancelTyping()
         level = 0
         phase = .idle
     }

@@ -65,6 +65,25 @@ struct PauseDetector {
     }
 }
 
+struct TermCasing: Sendable {
+    private let fixes: [(pattern: NSRegularExpression, term: String)]
+
+    init(_ terms: [String]) {
+        fixes = terms
+            .filter { $0.dropFirst().contains(where: \.isUppercase) }
+            .compactMap { term in
+                let pattern = "(?<![\\w.])" + NSRegularExpression.escapedPattern(for: term) + "(?![\\w])"
+                return (try? NSRegularExpression(pattern: pattern, options: .caseInsensitive)).map { ($0, term) }
+            }
+    }
+
+    func apply(to text: String) -> String {
+        fixes.reduce(text) { text, fix in
+            fix.pattern.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: NSRegularExpression.escapedTemplate(for: fix.term))
+        }
+    }
+}
+
 enum SpeechEngineError: LocalizedError {
     case modelUnavailable(String)
 
@@ -146,6 +165,7 @@ final class SpeechEngine {
         }
         let (passes, continuation) = AsyncStream<Pass>.makeStream()
         let recognizer = recognizer
+        let casing = TermCasing(vocabulary)
         recording.live = Task {
             defer { continuation.finish() }
             guard let manager = try? await recognizer?.value else { return }
@@ -158,7 +178,7 @@ final class SpeechEngine {
                 if let cut = detector.nextCut(in: samples, after: phraseStart) ?? (finished ? end : nil) {
                     var text = ""
                     if cut - phraseStart >= (finished ? Self.minimumSamples / 3 : Self.minimumSamples) {
-                        text = (try? await Self.recognize(samples.slice(phraseStart..<cut), with: manager, boosting: readyBooster)) ?? ""
+                        text = casing.apply(to: (try? await Self.recognize(samples.slice(phraseStart..<cut), with: manager, boosting: readyBooster)) ?? "")
                     }
                     if Task.isCancelled { return }
                     continuation.yield(Pass(text: text, final: true))
@@ -171,7 +191,7 @@ final class SpeechEngine {
                     heard = end
                     if let text = try? await Self.recognize(samples.slice(phraseStart..<end), with: manager, boosting: nil),
                        !Task.isCancelled {
-                        continuation.yield(Pass(text: text, final: false))
+                        continuation.yield(Pass(text: casing.apply(to: text), final: false))
                     }
                 }
                 try? await Task.sleep(for: .milliseconds(80))

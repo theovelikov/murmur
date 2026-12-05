@@ -84,6 +84,30 @@ struct PhraseTyperTests {
         #expect(field.text == "Ship the build done")
     }
 
+    @Test func aKeyPressBetweenRecordingsLeavesTheNextOneTyping() {
+        let field = FakeField("Hi.")
+        var typer = PhraseTyper()
+        typer.flush(in: field)
+        field.text += " "
+        typer.show("see you soon", final: true, in: field)
+        #expect(field.text == "Hi. See you soon")
+    }
+
+    @Test func cancelRemovesEverythingThisRecordingTyped() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.show("Ship it.", final: true, in: field)
+        typer.startRecording()
+        typer.show("Then test it.", final: true, in: field)
+        typer.show("and then", final: false, in: field)
+        typer.show("and then some", final: false, in: field)
+        #expect(field.text == "Ship it. Then test it. And then")
+        typer.discardRecording(in: field)
+        #expect(field.text == "Ship it.")
+        typer.show("Done.", final: true, in: field)
+        #expect(field.text == "Ship it. Done.")
+    }
+
     @Test func removesAGuessTheFinalReadDropped() {
         let field = FakeField("Hi ")
         var typer = PhraseTyper()

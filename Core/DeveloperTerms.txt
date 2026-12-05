@@ -1,6 +1,5 @@
 Anthropic
 Claude
-Claude Code
 Codex
 OpenAI
 ChatGPT
