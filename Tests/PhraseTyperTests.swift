@@ -99,6 +99,53 @@ struct PhraseTyperTests {
         #expect(field.text == "Refactor the use effect hook so it stops")
     }
 
+    @Test func aKeyPressBeforeTheFinalMergesTwoTypedWordsKeepsTheRest() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.show("refactor the use effect", final: false, in: field)
+        typer.show("refactor the use effect", final: false, in: field)
+        typer.flush(in: field, typingGuess: true)
+        field.text += "\n"
+        typer.show("refactor the useEffect hook so it stops", final: true, in: field)
+        #expect(field.text == "Refactor the use effect\nhook so it stops")
+    }
+
+    @Test func aKeyPressThenAnEmptyOrShortFinalKeepsTheField() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.show("one two three four five", final: false, in: field)
+        typer.show("one two three four five", final: false, in: field)
+        typer.flush(in: field, typingGuess: true)
+        typer.show("", final: true, in: field)
+        #expect(field.text == "One two three four five")
+        typer.show("one two three four five", final: false, in: field)
+        typer.show("one two three four five", final: false, in: field)
+        typer.flush(in: field, typingGuess: true)
+        typer.show("one", final: true, in: field)
+        #expect(field.text == "One two three four five one two three four five")
+    }
+
+    @Test func editingATypedWordKeepsTheRestOfThePhrase() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.show("send it by friday", final: false, in: field)
+        typer.show("send it by friday and", final: false, in: field)
+        field.text = "Send it by Friday"
+        typer.show("send it by friday and copy alex", final: false, in: field)
+        typer.show("send it by friday and copy alex", final: true, in: field)
+        #expect(field.text == "Send it by Friday and copy alex")
+    }
+
+    @Test func anEarlyCorrectionStillLetsLaterWordsType() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.show("please send the report to the team by", final: false, in: field)
+        typer.show("please send the report to the team by", final: false, in: field)
+        typer.show("please send that report to the team by friday", final: false, in: field)
+        typer.show("please send that report to the team by friday noon", final: false, in: field)
+        #expect(field.text == "Please send the report to the team by friday")
+    }
+
     @Test func deleteMidPhraseRemovesFromWhatIsShownNotFromTheGuess() {
         let field = FakeField()
         var typer = PhraseTyper()

@@ -36,7 +36,11 @@ struct PhraseTyper {
             guess = words
             let unchanged = zip(settled, agreed).prefix { $0 == $1 }.count
             let changesTyped = !words.starts(with: settled)
-            if settled.count - unchanged <= Self.liveRewriteLimit, agreed.count > settled.count || changesTyped { settled = agreed }
+            if settled.count - unchanged <= Self.liveRewriteLimit {
+                if agreed.count > settled.count || changesTyped { settled = agreed }
+            } else if agreed.count > settled.count {
+                settled += agreed.dropFirst(Self.end(of: settled, in: agreed))
+            }
         }
         write(settled.joined(separator: " "), in: target)
     }
@@ -75,6 +79,7 @@ struct PhraseTyper {
         let stale = typed.count - kept
         guard !target.hasSelection, target.textBefore.hasSuffix(typed.suffix(max(stale, 8))) else {
             detached = true
+            flushed = flushed ?? typed.split(separator: " ")
             return
         }
         for _ in 0..<stale { target.deleteBackward() }
@@ -86,11 +91,15 @@ struct PhraseTyper {
     private static let liveRewriteLimit = 3
 
     private static func end(of flushed: [Substring], in words: [Substring]) -> Int {
+        let fallback = min(flushed.count, words.count)
         guard let last = flushed.last.map(bare) else { return 0 }
-        let near = max(1, flushed.count - 2)...max(1, min(words.count, flushed.count + 2))
-        return near
-            .filter { $0 <= words.count && bare(words[$0 - 1]) == last }
-            .min { abs($0 - flushed.count) < abs($1 - flushed.count) } ?? flushed.count
+        let merged = flushed.suffix(2).map(bare).joined()
+        let lowest = max(1, flushed.count - 3)
+        let highest = min(words.count, flushed.count + 2)
+        guard lowest <= highest else { return fallback }
+        return (lowest...highest)
+            .filter { [last, merged].contains(bare(words[$0 - 1])) }
+            .min { abs($0 - flushed.count) < abs($1 - flushed.count) } ?? fallback
     }
 
     private static func bare(_ word: Substring) -> String {

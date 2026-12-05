@@ -240,7 +240,11 @@ private struct EdgeFades: Equatable {
             LinearGradient(colors: [top ? .clear : .black, .black], startPoint: .top, endPoint: .bottom)
                 .frame(height: 32)
             Color.black
-            LinearGradient(colors: [.black, bottom ? .clear : .black], startPoint: .top, endPoint: .bottom)
+            LinearGradient(stops: bottom ? [
+                .init(color: .black, location: 0),
+                .init(color: .black.opacity(0.4), location: 0.55),
+                .init(color: .clear, location: 0.8),
+            ] : [.init(color: .black, location: 0)], startPoint: .top, endPoint: .bottom)
                 .frame(height: 64)
         }
     }
@@ -295,7 +299,7 @@ private struct CallButton: View {
                     .glassEffect(.regular.interactive(isEnabled), in: .circle)
                 Text(title)
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(.white.opacity(isEnabled ? 1 : 0.5))
+                    .foregroundStyle(.white.opacity(isEnabled ? 1 : 0.65))
             }
         }
         .buttonStyle(.plain)
