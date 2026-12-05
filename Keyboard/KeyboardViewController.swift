@@ -19,9 +19,9 @@ final class KeyboardViewController: UIInputViewController {
         }
         let controls = KeyboardControls(
             globe: needsInputModeSwitchKey ? { [weak self] button in self?.wireGlobe(button) } : nil,
-            delete: { [weak self] in self?.press { $0.deleteBackward() } },
-            space: { [weak self] in self?.press { $0.insertText(" ") } },
-            newline: { [weak self] in self?.press { $0.insertText("\n") } }
+            delete: { [weak self] in self?.press(typingGuess: false) { $0.deleteBackward() } },
+            space: { [weak self] in self?.press(typingGuess: true) { $0.insertText(" ") } },
+            newline: { [weak self] in self?.press(typingGuess: true) { $0.insertText("\n") } }
         )
         let host = UIHostingController(rootView: KeyboardView(dictation: dictation, hasFullAccess: hasFullAccess, controls: controls))
         addChild(host)
@@ -74,8 +74,8 @@ final class KeyboardViewController: UIInputViewController {
         Diagnostics.log("keyboard memory warning, \(os_proc_available_memory() / 1_000_000) MB free")
     }
 
-    private func press(_ key: (UITextDocumentProxy) -> Void) {
-        typer.flush(in: ProxyTarget(proxy: textDocumentProxy))
+    private func press(typingGuess: Bool, _ key: (UITextDocumentProxy) -> Void) {
+        typer.flush(in: ProxyTarget(proxy: textDocumentProxy), typingGuess: typingGuess)
         key(textDocumentProxy)
     }
 
@@ -96,6 +96,7 @@ private struct ProxyTarget: TypingTarget {
     let proxy: UITextDocumentProxy
 
     var textBefore: String { proxy.documentContextBeforeInput ?? "" }
+    var hasSelection: Bool { !(proxy.selectedText ?? "").isEmpty }
 
     func type(_ text: String) {
         proxy.insertText(text)

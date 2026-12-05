@@ -106,52 +106,51 @@ private struct VoiceWave: View {
     let phase: LiveDictation.Phase
     let level: Float
     let palette: VoicePalette
-    @State private var history = Array(repeating: 0.0, count: Self.half + 1)
+    @State private var motion = WaveMotion()
 
     private static let half = 15
-    private static let barWidth: CGFloat = 6
     private static let rest: CGFloat = 6
+    private static let ripple = 0.035
 
     var body: some View {
-        GeometryReader { geometry in
-            let tallest = max(Self.rest, geometry.size.height)
-            Group {
-                if phase == .listening {
-                    bars { distance in
-                        height(of: history[distance] * envelope(distance), tallest: tallest)
-                    } color: { _ in palette.accent }
-                    .animation(.linear(duration: 0.08), value: history)
-                } else {
-                    TimelineView(.animation(paused: phase == .idle)) { context in
-                        let time = context.date.timeIntervalSinceReferenceDate
-                        bars { distance in
-                            phase == .idle ? Self.rest : Self.rest + 14 * pulse(time: time, distance: distance)
-                        } color: { distance in
-                            phase == .idle ? palette.muted.opacity(0.3) : palette.accent.opacity(0.3 + 0.4 * pulse(time: time, distance: distance))
-                        }
-                    }
-                }
+        TimelineView(.animation(paused: phase == .idle)) { context in
+            Canvas { canvas, size in
+                draw(in: &canvas, size: size, at: context.date.timeIntervalSinceReferenceDate)
             }
-            .frame(width: geometry.size.width, height: geometry.size.height)
         }
-        .onChange(of: level) { _, level in
-            history = [Double(level)] + history.dropLast()
+        .onChange(of: level, initial: true) { _, level in
+            motion.target = Double(level)
         }
         .onChange(of: phase) { _, _ in
-            history = Array(repeating: 0, count: Self.half + 1)
+            motion.reset()
         }
         .accessibilityHidden(true)
     }
 
-    private func bars(height: @escaping (Int) -> CGFloat, color: @escaping (Int) -> Color) -> some View {
-        HStack(spacing: 0) {
-            ForEach(0..<(Self.half * 2 + 1), id: \.self) { index in
-                let distance = abs(index - Self.half)
-                Capsule()
-                    .fill(color(distance))
-                    .frame(width: Self.barWidth, height: height(distance))
-                    .frame(maxWidth: .infinity)
+    private func draw(in canvas: inout GraphicsContext, size: CGSize, at time: Double) {
+        let count = Self.half * 2 + 1
+        let slot = size.width / CGFloat(count)
+        let barWidth = min(6, slot * 0.6)
+        let tallest = max(Self.rest, size.height)
+        let levels = phase == .listening ? motion.levels(at: time, bars: Self.half + 1, spacing: Self.ripple) : []
+        for index in 0..<count {
+            let distance = abs(index - Self.half)
+            let height: CGFloat
+            let color: Color
+            switch phase {
+            case .listening:
+                height = Self.rest + pow(min(1, max(0, levels[distance] * envelope(distance))), 1.2) * (tallest - Self.rest)
+                color = palette.accent
+            case .idle:
+                height = Self.rest
+                color = palette.muted.opacity(0.3)
+            case .starting, .finishing:
+                let wave = pulse(time: time, distance: distance)
+                height = Self.rest + 14 * wave
+                color = palette.accent.opacity(0.3 + 0.4 * wave)
             }
+            let bar = CGRect(x: slot * (CGFloat(index) + 0.5) - barWidth / 2, y: (size.height - height) / 2, width: barWidth, height: height)
+            canvas.fill(Path(roundedRect: bar, cornerRadius: barWidth / 2), with: .color(color))
         }
     }
 
@@ -159,12 +158,42 @@ private struct VoiceWave: View {
         1 - 0.55 * pow(Double(distance) / Double(Self.half), 2)
     }
 
-    private func height(of value: Double, tallest: CGFloat) -> CGFloat {
-        Self.rest + pow(min(1, max(0, value)), 1.2) * (tallest - Self.rest)
-    }
-
     private func pulse(time: Double, distance: Int) -> Double {
         (1 - cos((time - Double(distance) * 0.06) / 0.9 * 2 * .pi)) / 2
+    }
+}
+
+@MainActor
+final class WaveMotion {
+    var target = 0.0
+    private var current = 0.0
+    private var samples: [(time: Double, value: Double)] = []
+
+    func levels(at now: Double, bars: Int, spacing: Double) -> [Double] {
+        let elapsed = min(0.1, max(0, now - (samples.last?.time ?? now)))
+        let settle = target > current ? 0.05 : 0.14
+        current += (target - current) * (1 - exp(-elapsed / settle))
+        samples.append((now, current))
+        let oldest = now - Double(bars) * spacing - 0.1
+        if let keep = samples.firstIndex(where: { $0.time >= oldest }), keep > 0 {
+            samples.removeFirst(keep)
+        }
+        return (0..<bars).map { value(at: now - Double($0) * spacing) }
+    }
+
+    func reset() {
+        target = 0
+        current = 0
+        samples = []
+    }
+
+    private func value(at time: Double) -> Double {
+        guard let after = samples.firstIndex(where: { $0.time >= time }) else { return current }
+        guard after > 0 else { return samples[after].value }
+        let before = samples[after - 1]
+        let next = samples[after]
+        let progress = (time - before.time) / max(next.time - before.time, 1e-6)
+        return before.value + (next.value - before.value) * progress
     }
 }
 

@@ -6,6 +6,7 @@ final class FakeField: TypingTarget {
     var text: String
     var deletes = 0
     var shows: Int?
+    var hasSelection = false
 
     init(_ text: String = "") {
         self.text = text
@@ -76,7 +77,7 @@ struct PhraseTyperTests {
         var typer = PhraseTyper()
         typer.show("ship the", final: false, in: field)
         typer.show("ship the build", final: false, in: field)
-        typer.flush(in: field)
+        typer.flush(in: field, typingGuess: true)
         field.text += "!"
         #expect(field.text == "Ship the build!")
         typer.show("ship the build now", final: false, in: field)
@@ -85,6 +86,49 @@ struct PhraseTyperTests {
         #expect(field.text == "Ship the build! Now please")
         typer.show("done", final: true, in: field)
         #expect(field.text == "Ship the build! Now please done")
+    }
+
+    @Test func aKeyPressMidPhraseFindsWhereItsWordsEndWhenTheFinalRegroupsThem() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.show("refactor the use effect hook", final: false, in: field)
+        typer.show("refactor the use effect hook so", final: false, in: field)
+        typer.flush(in: field, typingGuess: false)
+        field.text += " "
+        typer.show("refactor the useEffect hook so it stops", final: true, in: field)
+        #expect(field.text == "Refactor the use effect hook so it stops")
+    }
+
+    @Test func deleteMidPhraseRemovesFromWhatIsShownNotFromTheGuess() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.show("ship the", final: false, in: field)
+        typer.show("ship the build", final: false, in: field)
+        typer.flush(in: field, typingGuess: false)
+        field.text.removeLast()
+        #expect(field.text == "Ship th")
+    }
+
+    @Test func liveGuessesNeverRewriteMoreThanTheLastFewWords() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.show("please send the report to the team by friday", final: false, in: field)
+        typer.show("please send the report to the team by friday noon", final: false, in: field)
+        #expect(field.text == "Please send the report to the team by friday")
+        typer.show("please send that report to the team by friday noon", final: false, in: field)
+        #expect(field.text == "Please send the report to the team by friday")
+        typer.show("please send that report to the team by friday noon.", final: true, in: field)
+        #expect(field.text == "Please send that report to the team by friday noon.")
+    }
+
+    @Test func cancelLeavesASelectionAlone() {
+        let field = FakeField("Draft ")
+        var typer = PhraseTyper()
+        typer.startRecording()
+        typer.show("more words", final: true, in: field)
+        field.hasSelection = true
+        typer.discardRecording(in: field)
+        #expect(field.text == "Draft more words")
     }
 
     @Test func leavesMixedCaseWordsAloneAtTheStartOfASentence() {
@@ -97,7 +141,7 @@ struct PhraseTyperTests {
     @Test func aKeyPressBetweenRecordingsLeavesTheNextOneTyping() {
         let field = FakeField("Hi.")
         var typer = PhraseTyper()
-        typer.flush(in: field)
+        typer.flush(in: field, typingGuess: true)
         field.text += " "
         typer.show("see you soon", final: true, in: field)
         #expect(field.text == "Hi. See you soon")

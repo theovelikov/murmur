@@ -218,7 +218,7 @@ private struct Transcript: View {
     private var text: some View {
         if controller.isRecording || controller.phase == .finishing {
             if controller.liveText.isEmpty {
-                Text("Listening…").foregroundStyle(.white.opacity(0.35))
+                Text(controller.phase == .finishing ? "" : "Listening…").foregroundStyle(.white.opacity(0.35))
             } else {
                 Text(controller.liveText).foregroundStyle(.white)
             }
@@ -235,13 +235,14 @@ private struct EdgeFades: Equatable {
     let top: Bool
     let bottom: Bool
 
-    var mask: LinearGradient {
-        LinearGradient(stops: [
-            .init(color: top ? .clear : .black, location: 0),
-            .init(color: .black, location: top ? 0.1 : 0),
-            .init(color: .black, location: bottom ? 0.9 : 1),
-            .init(color: bottom ? .clear : .black, location: 1),
-        ], startPoint: .top, endPoint: .bottom)
+    var mask: some View {
+        VStack(spacing: 0) {
+            LinearGradient(colors: [top ? .clear : .black, .black], startPoint: .top, endPoint: .bottom)
+                .frame(height: 32)
+            Color.black
+            LinearGradient(colors: [.black, bottom ? .clear : .black], startPoint: .top, endPoint: .bottom)
+                .frame(height: 64)
+        }
     }
 }
 
@@ -288,13 +289,13 @@ private struct CallButton: View {
             VStack(spacing: 8) {
                 Image(systemName: systemImage)
                     .font(.system(size: 28, weight: .medium))
-                    .foregroundStyle(active ? .black : .white.opacity(isEnabled ? 1 : 0.3))
+                    .foregroundStyle(active ? .black : .white.opacity(isEnabled ? 1 : 0.5))
                     .frame(width: 78, height: 78)
                     .background(active ? .white : .clear, in: .circle)
                     .glassEffect(.regular.interactive(isEnabled), in: .circle)
                 Text(title)
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(.white.opacity(isEnabled ? 1 : 0.55))
+                    .foregroundStyle(.white.opacity(isEnabled ? 1 : 0.5))
             }
         }
         .buttonStyle(.plain)

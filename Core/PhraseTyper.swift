@@ -3,6 +3,7 @@ import Foundation
 @MainActor
 protocol TypingTarget {
     var textBefore: String { get }
+    var hasSelection: Bool { get }
     func type(_ text: String)
     func deleteBackward()
 }
@@ -16,14 +17,15 @@ struct PhraseTyper {
     private var detached = false
     private var guess: [Substring] = []
     private var settled: [Substring] = []
-    private var flushedWords: Int?
+    private var flushed: [Substring]?
 
     mutating func show(_ text: String, final: Bool, in target: TypingTarget) {
         defer { if final { finishPhrase() } }
         let words = text.split(separator: " ")
-        if final, let flushedWords, words.count > flushedWords {
+        if final, let flushed {
+            let rest = words.dropFirst(Self.end(of: flushed, in: words))
             reset()
-            write(words.dropFirst(flushedWords).joined(separator: " "), in: target)
+            write(rest.joined(separator: " "), in: target)
             return
         }
         guard !detached else { return }
@@ -32,17 +34,19 @@ struct PhraseTyper {
         } else {
             let agreed = Array(zip(guess, words).prefix { $0 == $1 }.map(\.0))
             guess = words
-            if agreed.count > settled.count || !words.starts(with: settled) { settled = agreed }
+            let unchanged = zip(settled, agreed).prefix { $0 == $1 }.count
+            let changesTyped = !words.starts(with: settled)
+            if settled.count - unchanged <= Self.liveRewriteLimit, agreed.count > settled.count || changesTyped { settled = agreed }
         }
         write(settled.joined(separator: " "), in: target)
     }
 
-    mutating func flush(in target: TypingTarget) {
+    mutating func flush(in target: TypingTarget, typingGuess: Bool) {
         guard !detached, !typed.isEmpty || !guess.isEmpty else { return }
-        if guess.count > settled.count, guess.starts(with: settled) { settled = guess }
+        if typingGuess, guess.count > settled.count, guess.starts(with: settled) { settled = guess }
         write(settled.joined(separator: " "), in: target)
         detached = true
-        flushedWords = settled.count
+        flushed = settled
         earlier = ""
     }
 
@@ -55,7 +59,7 @@ struct PhraseTyper {
         let mine = earlier + (detached ? "" : typed)
         let before = target.textBefore
         let visible = min(before.count, mine.count)
-        if visible > 0, before.suffix(visible) == mine.suffix(visible) {
+        if visible > 0, !target.hasSelection, before.suffix(visible) == mine.suffix(visible) {
             for _ in mine { target.deleteBackward() }
         }
         startRecording()
@@ -69,7 +73,7 @@ struct PhraseTyper {
         let wanted = text.isEmpty ? "" : lead + (capitalize && !Self.keepsCase(text) ? text.prefix(1).uppercased() + text.dropFirst() : text)
         let kept = zip(typed, wanted).prefix { $0 == $1 }.count
         let stale = typed.count - kept
-        guard target.textBefore.hasSuffix(typed.suffix(max(stale, 8))) else {
+        guard !target.hasSelection, target.textBefore.hasSuffix(typed.suffix(max(stale, 8))) else {
             detached = true
             return
         }
@@ -77,6 +81,20 @@ struct PhraseTyper {
         let fresh = String(wanted.dropFirst(kept))
         if !fresh.isEmpty { target.type(fresh) }
         typed = wanted
+    }
+
+    private static let liveRewriteLimit = 3
+
+    private static func end(of flushed: [Substring], in words: [Substring]) -> Int {
+        guard let last = flushed.last.map(bare) else { return 0 }
+        let near = max(1, flushed.count - 2)...max(1, min(words.count, flushed.count + 2))
+        return near
+            .filter { $0 <= words.count && bare(words[$0 - 1]) == last }
+            .min { abs($0 - flushed.count) < abs($1 - flushed.count) } ?? flushed.count
+    }
+
+    private static func bare(_ word: Substring) -> String {
+        word.lowercased().trimmingCharacters(in: .punctuationCharacters)
     }
 
     private static func keepsCase(_ text: String) -> Bool {
@@ -99,6 +117,6 @@ struct PhraseTyper {
         detached = false
         guess = []
         settled = []
-        flushedWords = nil
+        flushed = nil
     }
 }
