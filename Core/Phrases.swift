@@ -96,6 +96,6 @@ struct ForegroundGate {
             (audio[start..<start + window].reduce(0) { $0 + $1 * $1 } / Float(window)).squareRoot()
         }.sorted()
         guard !levels.isEmpty else { return 0 }
-        return levels[(levels.count - 1) * 9 / 10]
+        return levels[max(0, levels.count - 3)]
     }
 }

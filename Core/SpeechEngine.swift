@@ -114,6 +114,7 @@ final class SpeechEngine {
                             audio += repeatElement(0, count: Self.shortestClip - audio.count)
                         }
                         text = tidy((try? await Self.recognize(audio, with: manager, boosting: readyBooster)) ?? "")
+                        if finished, cut >= end { text = SpokenText.ending(text) }
                     }
                     if Task.isCancelled { return }
                     continuation.yield(Pass(text: text, final: true))

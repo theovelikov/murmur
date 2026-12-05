@@ -4,6 +4,7 @@ import Testing
 struct SpokenTextTests {
     @Test(arguments: [
         ("So uhm I was thinking uh about this", "So I was thinking about this"),
+        ("I was, um wondering if you're free.", "I was wondering if you're free."),
         ("UHM this is UH a test", "This is a test"),
         ("Well, uhm, I think, uh. that's right", "Well, I think, that's right"),
         ("Hello    world   test", "Hello, world test"),
@@ -31,6 +32,7 @@ struct SpokenTextTests {
         ("No NO no NO no", "No"),
         ("no no is fine", "no no is fine"),
         ("I I think the the plan works.", "I think the plan works."),
+        ("I, I think we should leave.", "I think we should leave."),
         ("I know that that is true.", "I know that that is true."),
         ("Bye bye.", "Bye bye."),
     ])
@@ -95,6 +97,7 @@ struct SpokenTextTests {
         ("five percent", "5%"),
         ("about twenty per cent over", "about 20% over"),
         ("It costs 25 dollars.", "It costs $25."),
+        ("They priced it at two fifty dollars.", "They priced it at $250."),
         ("We're at 40 percent.", "We're at 40%."),
         ("I have 3 kids.", "I have 3 kids."),
         ("Meet at three 30 PM.", "Meet at 3:30 PM."),
@@ -156,5 +159,12 @@ struct SpokenTextTests {
     ])
     func breaksLinesWhenAsked(spoken: String, written: String) {
         #expect(SpokenText.format(spoken) == written)
+    }
+
+    @Test func theLastPhraseEndsWithAPeriod() {
+        #expect(SpokenText.ending("On my way") == "On my way.")
+        #expect(SpokenText.ending("My number is 415-239-8612") == "My number is 415-239-8612.")
+        #expect(SpokenText.ending("Are you free?") == "Are you free?")
+        #expect(SpokenText.ending("") == "")
     }
 }

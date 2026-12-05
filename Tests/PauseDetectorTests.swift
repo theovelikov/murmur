@@ -68,6 +68,18 @@ struct PauseDetectorTests {
         #expect(loudness.level(of: chunk(speech, 0)) > 0.5)
     }
 
+    @Test func keepsAShortReplyAfterALongPauseButNotABackgroundVoice() {
+        let audio = { (pieces: [(seconds: Double, loudness: Float)]) in
+            let samples = Self.buffer(pieces)
+            return samples.slice(0..<samples.count)
+        }
+        var gate = ForegroundGate()
+        let speech = gate.keeps(audio([(1.5, 0.05)]))
+        let reply = gate.keeps(audio([(5.0, 0.001), (0.3, 0.05), (0.6, 0.001)]))
+        let background = gate.keeps(audio([(2.0, 0.01)]))
+        #expect(speech && reply && !background)
+    }
+
     @Test func remembersWhereSpeechLastSounded() {
         let samples = Self.buffer([(0.3, 0.001), (1.0, 0.1), (0.4, 0.001)])
         var detector = PauseDetector()

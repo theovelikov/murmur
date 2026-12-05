@@ -71,6 +71,16 @@ struct PhraseTyperTests {
         #expect(field.text == "We need 280 units. Thanks.")
     }
 
+    @Test func aSpokenNewLineStartsACapitalizedLine() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.startRecording()
+        typer.show("Groceries", final: true, in: field)
+        typer.show(SpokenText.format("New line."), final: true, in: field)
+        typer.show("The eggs.", final: true, in: field)
+        #expect(field.text == "Groceries\nThe eggs.")
+    }
+
     @Test func aPhraseCutMidSentenceDoesNotStartWithACapital() {
         let field = FakeField()
         var typer = PhraseTyper()
@@ -130,7 +140,7 @@ struct PhraseTyperTests {
         typer.flush(in: field, typingGuess: true)
         field.text += "\n"
         typer.show("refactor the useEffect hook so it stops", final: true, in: field)
-        #expect(field.text == "Refactor the use effect\nhook so it stops")
+        #expect(field.text == "Refactor the use effect\nHook so it stops")
     }
 
     @Test func aKeyPressThenAnEmptyOrShortFinalKeepsTheField() {

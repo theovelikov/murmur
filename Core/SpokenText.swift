@@ -10,6 +10,10 @@ enum SpokenText {
         return breakLines(tokens)
     }
 
+    static func ending(_ text: String) -> String {
+        text.last.map { $0.isLetter || $0.isNumber } == true ? text + "." : text
+    }
+
     static func continuing(_ text: String) -> String {
         let first = text.prefix { $0.isLetter || $0 == "'" }
         guard first.first?.isUppercase == true, commonWords.contains(first.lowercased()) else { return text }
@@ -64,7 +68,7 @@ enum SpokenText {
             let startsSentence = kept.last.map(\.endsSentence) ?? true
             if startsSentence { capitalizeNext = true }
             let next = tokens.dropFirst(index + 1).first { !fillers.contains($0.key) }
-            if token.tail == ",", let last = kept.indices.last, kept[last].tail == ",", !keepsComma.contains(kept[last].key) {
+            if [",", ""].contains(token.tail), let last = kept.indices.last, kept[last].tail == ",", !keepsComma.contains(kept[last].key) {
                 kept[last].tail = ""
             }
             if let end = token.tail.last(where: { ".?!".contains($0) }), let last = kept.indices.last, !kept[last].endsSentence,
@@ -81,7 +85,7 @@ enum SpokenText {
         while index < tokens.count {
             var end = index + 1
             while end < tokens.count, !tokens[end].key.isEmpty, !SpokenNumbers.isDigit(tokens[end].key), tokens[end].key == tokens[index].key { end += 1 }
-            if end - index >= 3 || end - index == 2 && doubled.contains(tokens[index].key) && tokens[index].tail.isEmpty {
+            if end - index >= 3 || end - index == 2 && doubled.contains(tokens[index].key) && ["", ","].contains(tokens[index].tail) {
                 var token = tokens[index]
                 token.tail = tokens[end - 1].tail
                 kept.append(token)
@@ -285,7 +289,7 @@ enum SpokenNumbers {
             let time = (1...12).contains(high) && low < 60
             if time, clock {
                 text = String(format: "%d:%02d ", high, low) + unit.uppercased()
-            } else if time, previous?.key == "at", low >= 10 || spokenZero {
+            } else if time, previous?.key == "at", low >= 10 || spokenZero, decorate("\(high * 100 + low)", unit) == nil {
                 text = String(format: "%d:%02d", high, low)
                 consumesUnit = false
             } else {

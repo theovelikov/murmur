@@ -15,7 +15,7 @@ repo = Path(__file__).resolve().parents[3]
 
 def same(a, b):
     def norm(text):
-        return re.sub(r"[ \t]+", " ", text.strip()).rstrip(".!")
+        return re.sub(r"[ \t]+", " ", text.strip())
     return norm(a) == norm(b)
 
 

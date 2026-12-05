@@ -176,7 +176,7 @@ for name in names {
         return typed.isEmpty ? phrase : (continues ? String(typed.dropLast()) : typed) + " " + (open || continues ? SpokenText.continuing(phrase) : phrase)
     }
     let elapsed = ContinuousClock.now - started
-    results[name] = Result(heard: heard.joined(separator: " "), written: written.prefix(1).uppercased() + written.dropFirst(), ms: Int(elapsed / .milliseconds(1)))
+    results[name] = Result(heard: heard.joined(separator: " "), written: SpokenText.ending(written.prefix(1).uppercased() + written.dropFirst()), ms: Int(elapsed / .milliseconds(1)))
 }
 let encoder = JSONEncoder()
 encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

@@ -90,7 +90,7 @@ struct PhraseTyper {
             }
         }
         let cased = capitalize ? (Self.keepsCase(text) ? text : text.prefix(1).uppercased() + text.dropFirst()) : SpokenText.continuing(text)
-        let wanted = text.isEmpty ? "" : lead + cased
+        let wanted = text.isEmpty ? "" : (text.first?.isNewline == true ? "" : lead) + cased
         let kept = zip(typed, wanted).prefix { $0 == $1 }.count
         let stale = typed.count - kept
         guard typed.isEmpty && mayReplace || target.selection.isEmpty && target.textBefore.hasSuffix(typed.suffix(max(stale, 8))) else {
@@ -140,7 +140,7 @@ struct PhraseTyper {
     private mutating func begin(after before: String) {
         lead = before.last.map { $0.isWhitespace ? "" : " " } ?? ""
         let trimmed = before.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"'”’)]")))
-        capitalize = trimmed.last.map { ".!?".contains($0) } ?? true
+        capitalize = before.last?.isNewline == true || (trimmed.last.map { ".!?".contains($0) } ?? true)
     }
 
     private mutating func finishPhrase() {
