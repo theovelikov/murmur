@@ -12,10 +12,11 @@ struct MurmurApp: App {
         controller.container = container
         if let path = UserDefaults.standard.string(forKey: "MURMUR_AUDIO_FILE") {
             let url = URL(fileURLWithPath: path, relativeTo: .documentsDirectory)
+            EvalMeter.shared.begin()
             controller.makeSource = {
                 FileSource(url: url) { @MainActor in
                     await controller.stop()
-                    print("murmur copied in", controller.copyLatency ?? .zero, ":", controller.liveText)
+                    EvalMeter.shared.report(controller)
                 }
             }
         }

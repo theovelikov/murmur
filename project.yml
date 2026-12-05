@@ -175,3 +175,11 @@ schemes:
       targets:
         - MurmurTests
         - MurmurUITests
+  MurmurEval:
+    build:
+      targets:
+        Murmur: all
+    test:
+      config: Release
+      targets:
+        - MurmurUITests

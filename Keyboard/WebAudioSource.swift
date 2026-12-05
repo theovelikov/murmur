@@ -7,6 +7,9 @@ final class WebAudioSource: NSObject, AudioSource {
 
     private let webView: WKWebView
     private var ready = false
+    private var loaded = false
+    private var starting: CheckedContinuation<Void, Error>?
+    private var startDeadline: Task<Void, Never>?
     private var capturing = false
     private var heartbeat: Timer?
     private var onBuffer: BufferSink?
@@ -33,10 +36,12 @@ final class WebAudioSource: NSObject, AudioSource {
     func attach(to view: UIView) {
         view.addSubview(webView)
         view.sendSubviewToBack(webView)
+        guard !loaded else { return }
+        loaded = true
         webView.loadHTMLString(Self.page, baseURL: Self.origin)
     }
 
-    func start(format: AVAudioFormat, onBuffer: @escaping BufferSink, onLevel: @escaping LevelSink) throws {
+    func start(format: AVAudioFormat, onBuffer: @escaping BufferSink, onLevel: @escaping LevelSink) async throws {
         self.onBuffer = onBuffer
         self.onLevel = onLevel
         samplesReceived = 0
@@ -44,11 +49,20 @@ final class WebAudioSource: NSObject, AudioSource {
         heartbeat = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.webView.evaluateJavaScript("captureHeartbeat(); 0") }
         }
-        if ready { begin() }
+        startDeadline = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            self?.fail("the microphone did not start within 5 s")
+        }
+        try await withCheckedThrowingContinuation { continuation in
+            starting = continuation
+            if ready { begin() }
+        }
     }
 
     func stop() {
         guard capturing else { return }
+        settleStart(throwing: CancellationError())
         webView.evaluateJavaScript("stopCapture(); 0")
         end()
         Diagnostics.log("web capture stopped after \(samplesReceived / 16_000) s of audio")
@@ -59,6 +73,14 @@ final class WebAudioSource: NSObject, AudioSource {
             guard let error else { return }
             Task { @MainActor in self?.fail("start failed: \(error.localizedDescription)") }
         }
+    }
+
+    private func settleStart(throwing error: Error? = nil) {
+        startDeadline?.cancel()
+        startDeadline = nil
+        guard let starting else { return }
+        self.starting = nil
+        if let error { starting.resume(throwing: error) } else { starting.resume() }
     }
 
     private func end() {
@@ -72,6 +94,7 @@ final class WebAudioSource: NSObject, AudioSource {
     private func fail(_ reason: String) {
         guard capturing else { return }
         Diagnostics.log("web capture ended: \(reason)")
+        settleStart(throwing: WebCaptureError(reason: reason))
         end()
         onEnded(reason)
     }
@@ -84,6 +107,7 @@ final class WebAudioSource: NSObject, AudioSource {
             if capturing { begin() }
         case "started":
             Diagnostics.log("web capture started at \(message["sampleRate"] as? NSNumber ?? 0) Hz")
+            settleStart()
         case "audio":
             guard capturing, let base64 = message["data"] as? String, let data = Data(base64Encoded: base64),
                   let buffer = Self.buffer(from: data)
@@ -220,4 +244,10 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         MainActor.assumeIsolated { target?.handle(message.body) }
     }
+}
+
+struct WebCaptureError: LocalizedError {
+    let reason: String
+
+    var errorDescription: String? { "The microphone stopped (\(reason))." }
 }

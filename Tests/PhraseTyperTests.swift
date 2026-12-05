@@ -1,0 +1,82 @@
+import Testing
+@testable import Murmur
+
+@MainActor
+final class FakeField: TypingTarget {
+    var text: String
+    var deletes = 0
+
+    init(_ text: String = "") {
+        self.text = text
+    }
+
+    var textBefore: String { text }
+
+    func type(_ typed: String) {
+        text += typed
+    }
+
+    func deleteBackward() {
+        deletes += 1
+        text.removeLast()
+    }
+}
+
+@MainActor
+struct PhraseTyperTests {
+    @Test func typesOnlyWordsTwoGuessesAgreeOn() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.show("Deploy the next", final: false, in: field)
+        #expect(field.text == "")
+        typer.show("Deploy the Next.js app", final: false, in: field)
+        #expect(field.text == "Deploy the")
+        typer.show("Deploy the Next.js app to", final: false, in: field)
+        #expect(field.text == "Deploy the Next.js app")
+        typer.show("Deploy the Next.js app to Vercel.", final: true, in: field)
+        #expect(field.text == "Deploy the Next.js app to Vercel.")
+        #expect(field.deletes == 0)
+    }
+
+    @Test func keepsTypedWordsWhileLaterGuessesStillStartWithThem() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.show("run the", final: false, in: field)
+        typer.show("run the tests", final: false, in: field)
+        typer.show("run the test suite", final: false, in: field)
+        #expect(field.text == "Run the")
+        typer.show("run then", final: false, in: field)
+        #expect(field.text == "Run")
+    }
+
+    @Test func spacesAndCapitalizesEachPhraseFromWhatIsBeforeIt() {
+        let field = FakeField("Ship it.")
+        var typer = PhraseTyper()
+        typer.show("run the tests", final: true, in: field)
+        typer.show("then merge", final: true, in: field)
+        #expect(field.text == "Ship it. Run the tests then merge")
+    }
+
+    @Test func leavesTextAloneOnceTheUserEditsIt() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.show("Hello word", final: true, in: field)
+        typer.show("again", final: false, in: field)
+        typer.show("again", final: false, in: field)
+        field.text += "!"
+        typer.show("again and", final: true, in: field)
+        #expect(field.text == "Hello word again!")
+        typer.show("next", final: true, in: field)
+        #expect(field.text == "Hello word again! Next")
+    }
+
+    @Test func removesAGuessTheFinalReadDropped() {
+        let field = FakeField("Hi ")
+        var typer = PhraseTyper()
+        typer.show("um", final: false, in: field)
+        typer.show("um", final: false, in: field)
+        #expect(field.text == "Hi um")
+        typer.show("", final: true, in: field)
+        #expect(field.text == "Hi ")
+    }
+}

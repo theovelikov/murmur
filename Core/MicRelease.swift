@@ -32,7 +32,8 @@ enum MicRelease {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                guard ContinuousClock.now < deadline, keepTrying() else {
+                guard keepTrying() else { throw CancellationError() }
+                guard ContinuousClock.now < deadline else {
                     Diagnostics.log("microphone start gave up: \(Diagnostics.describe(error))")
                     throw AudioSourceError.microphoneBusy
                 }

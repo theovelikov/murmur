@@ -75,29 +75,6 @@ enum SpeechEngineError: LocalizedError {
     }
 }
 
-struct LiveWords {
-    private var inserted = 0
-    private var previous: [String] = []
-
-    mutating func update(_ text: String, final: Bool) -> String? {
-        let words = text.split(separator: " ").map(String.init)
-        let stable = final ? words.count : max(0, min(Self.agreement(previous, words), words.count - 1))
-        previous = words
-        guard stable > inserted else { return nil }
-        let chunk = words[inserted..<stable].joined(separator: " ")
-        inserted = stable
-        return chunk + " "
-    }
-
-    private static func agreement(_ a: [String], _ b: [String]) -> Int {
-        zip(a, b).prefix { normalized($0) == normalized($1) }.count
-    }
-
-    private static func normalized(_ word: String) -> String {
-        word.lowercased().filter { $0.isLetter || $0.isNumber }
-    }
-}
-
 @MainActor
 @Observable
 final class SpeechEngine {
@@ -152,25 +129,7 @@ final class SpeechEngine {
         let final: Bool
     }
 
-    func startLive(source: AudioSource, vocabulary: [String], onLevel: @escaping LevelSink) async throws -> AsyncStream<String> {
-        let passes = try await startPhrases(source: source, vocabulary: vocabulary, refreshSamples: 4_000, shortestPhrase: 0, boostsPartials: true, onLevel: onLevel)
-        let (chunks, continuation) = AsyncStream<String>.makeStream()
-        let relay = Task {
-            var words = LiveWords()
-            for await pass in passes {
-                if let chunk = words.update(pass.text, final: pass.final) {
-                    Diagnostics.log("chunk: \(chunk.split(separator: " ").count) words")
-                    continuation.yield(chunk)
-                }
-                if pass.final { words = LiveWords() }
-            }
-            continuation.finish()
-        }
-        continuation.onTermination = { _ in relay.cancel() }
-        return chunks
-    }
-
-    func startPhrases(source: AudioSource, vocabulary: [String], refreshSamples: Int, shortestPhrase: Int, boostsPartials: Bool, onLevel: @escaping LevelSink) async throws -> AsyncStream<Pass> {
+    func startPhrases(source: AudioSource, vocabulary: [String], refreshSamples: Int, onLevel: @escaping LevelSink) async throws -> AsyncStream<Pass> {
         warmUp(vocabulary: vocabulary)
         let recording = Recording(source: source)
         let samples = recording.samples
@@ -196,8 +155,7 @@ final class SpeechEngine {
             while !Task.isCancelled {
                 let finished = recording.finished
                 let end = samples.count
-                let pause = detector.nextCut(in: samples, after: phraseStart).flatMap { $0 - phraseStart >= shortestPhrase ? $0 : nil }
-                if let cut = pause ?? (finished ? end : nil) {
+                if let cut = detector.nextCut(in: samples, after: phraseStart) ?? (finished ? end : nil) {
                     var text = ""
                     if cut - phraseStart >= Self.minimumSamples {
                         text = (try? await Self.recognize(samples.slice(phraseStart..<cut), with: manager, boosting: readyBooster)) ?? ""
@@ -211,7 +169,7 @@ final class SpeechEngine {
                 }
                 if end - phraseStart >= Self.minimumSamples, end - heard >= refreshSamples, detector.lastSpeech > heard {
                     heard = end
-                    if let text = try? await Self.recognize(samples.slice(phraseStart..<end), with: manager, boosting: boostsPartials ? readyBooster : nil),
+                    if let text = try? await Self.recognize(samples.slice(phraseStart..<end), with: manager, boosting: nil),
                        !Task.isCancelled {
                         continuation.yield(Pass(text: text, final: false))
                     }

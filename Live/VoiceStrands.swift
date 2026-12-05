@@ -16,7 +16,7 @@ struct VoiceStrands: View {
     ])
 
     var body: some View {
-        TimelineView(.animation) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: phase == .idle)) { timeline in
             let time = timeline.date.timeIntervalSinceReferenceDate
             Canvas { context, size in
                 draw(in: &context, size: size, time: time)
@@ -35,7 +35,7 @@ struct VoiceStrands: View {
     private func draw(in context: inout GraphicsContext, size: CGSize, time: Double) {
         let mid = size.height / 2
         let speed = phase == .finishing ? 6.0 : phase == .listening ? 2.2 : 0.6
-        let rest = phase == .idle ? 0.04 : 0.1
+        let rest = phase == .listening || phase == .finishing ? 0.1 : 0.04
         let amplitude = size.height * 0.45 * (rest + 0.9 * energy)
         let flow = time * speed
         let samples = Int(size.width / 2)

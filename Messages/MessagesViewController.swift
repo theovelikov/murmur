@@ -4,7 +4,7 @@ import os
 import SwiftUI
 
 final class MessagesViewController: MSMessagesAppViewController {
-    private let dictation = LiveDictation(delivery: .whenFinished, engine: SpeechEngine()) { MicrophoneSource() }
+    private let dictation = LiveDictation(delivery: .whenFinished, refreshSamples: 12_000, engine: SpeechEngine()) { MicrophoneSource() }
 
     override func viewDidLoad() {
         super.viewDidLoad()

@@ -53,23 +53,3 @@ struct PauseDetectorTests {
         #expect(detector.lastSpeech == 16_000 * 13 / 10)
     }
 }
-
-struct LiveWordsTests {
-    @Test func insertsWordsOnceTwoReadsAgree() {
-        var words = LiveWords()
-        #expect(words.update("Run", final: false) == nil)
-        #expect(words.update("Run cargo", final: false) == "Run ")
-        #expect(words.update("Run cargo build", final: false) == "cargo ")
-        #expect(words.update("Run Cargo build dash", final: false) == "build ")
-        #expect(words.update("Run cargo build dash dash release.", final: true) == "dash dash release. ")
-    }
-
-    @Test func holdsBackWordsThatChange() {
-        var words = LiveWords()
-        #expect(words.update("Deploy the", final: false) == nil)
-        #expect(words.update("Deploy next", final: false) == "Deploy ")
-        #expect(words.update("Deploy next.js app", final: false) == nil)
-        #expect(words.update("Deploy next.js app to", final: false) == "next.js app ")
-    }
-}
-

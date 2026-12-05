@@ -6,6 +6,7 @@ import Observation
 final class LiveDictation {
     enum Phase {
         case idle
+        case starting
         case listening
         case finishing
     }
@@ -21,26 +22,31 @@ final class LiveDictation {
     private(set) var transcript = ""
 
     @ObservationIgnored var insert: (String) -> Void = { _ in }
+    @ObservationIgnored var typePhrase: (_ text: String, _ final: Bool) -> Void = { _, _ in }
     @ObservationIgnored private let delivery: Delivery
+    @ObservationIgnored private let refreshSamples: Int
     @ObservationIgnored private let makeSource: () -> AudioSource
     @ObservationIgnored private let engine: SpeechEngine
+    @ObservationIgnored private var committed: [String] = []
     @ObservationIgnored private var writer: Task<Void, Never>?
     @ObservationIgnored private var finishing: Task<Void, Never>?
 
-    init(delivery: Delivery, engine: SpeechEngine, source makeSource: @escaping () -> AudioSource) {
+    init(delivery: Delivery, refreshSamples: Int, engine: SpeechEngine, source makeSource: @escaping () -> AudioSource) {
         self.delivery = delivery
+        self.refreshSamples = refreshSamples
         self.engine = engine
         self.makeSource = makeSource
     }
 
     var modelState: SpeechEngine.ModelState { engine.state }
+    var isActive: Bool { phase == .starting || phase == .listening }
 
     func warmUp() {
         engine.warmUp(vocabulary: Preferences.terms)
     }
 
     func toggle() async {
-        if phase == .listening {
+        if isActive {
             await stop()
         } else {
             await start()
@@ -52,24 +58,30 @@ final class LiveDictation {
         guard phase == .idle else { return }
         errorMessage = nil
         transcript = ""
+        committed = []
         Diagnostics.log("start: model \(engine.state)")
-        phase = .listening
+        phase = .starting
         MicRelease.request(.app)
-        guard let chunks = await listenWithRetries() else {
-            phase = .idle
+        let started = ContinuousClock.now
+        guard let passes = await listenWithRetries() else {
+            if phase == .starting { phase = .idle }
             return
         }
+        Diagnostics.log("listening after \(Int((ContinuousClock.now - started) / .milliseconds(1))) ms")
+        phase = .listening
+        let typePhrase = typePhrase
         writer = Task { [weak self] in
-            for await chunk in chunks {
-                guard let self else { return }
-                let words = chunk.trimmingCharacters(in: .whitespaces)
-                transcript = transcript.isEmpty ? words : transcript + " " + words
-                if delivery == .asSpoken { insert(words) }
+            for await pass in passes {
+                self?.show(pass, typing: typePhrase)
             }
         }
     }
 
     func stop() async {
+        if phase == .starting {
+            cancel()
+            return
+        }
         guard phase == .listening else { return }
         phase = .finishing
         level = 0
@@ -79,20 +91,29 @@ final class LiveDictation {
         finishing = nil
     }
 
+    private func show(_ pass: SpeechEngine.Pass, typing typePhrase: (String, Bool) -> Void) {
+        let text = pass.text.trimmingCharacters(in: .whitespaces)
+        let phrases = text.isEmpty ? committed : committed + [text]
+        if pass.final { committed = phrases }
+        transcript = phrases.joined(separator: " ")
+        if delivery == .asSpoken { typePhrase(text, pass.final) }
+    }
+
     private func finish() async {
         await engine.finishLive()
         await writer?.value
         writer = nil
-        if delivery == .whenFinished, !transcript.isEmpty {
-            insert(transcript)
+        let text = committed.joined(separator: " ")
+        if delivery == .whenFinished, !text.isEmpty {
+            insert(text)
         }
-        Diagnostics.log("finished with \(transcript.split(separator: " ").count) words")
+        Diagnostics.log("finished with \(text.split(separator: " ").count) words")
         transcript = ""
         phase = .idle
     }
 
     func fail(_ message: String) async {
-        guard phase == .listening else { return }
+        guard isActive else { return }
         errorMessage = message
         await stop()
     }
@@ -105,19 +126,17 @@ final class LiveDictation {
         phase = .idle
     }
 
-    private func listenWithRetries() async -> AsyncStream<String>? {
+    private func listenWithRetries() async -> AsyncStream<SpeechEngine.Pass>? {
         do {
-            let chunks = try await MicRelease.start(releasing: .app, while: { phase == .listening }) { try await listen() }
-            Diagnostics.log("listening")
-            return chunks
+            return try await MicRelease.start(releasing: .app, while: { phase == .starting }) { try await listen() }
         } catch {
-            if phase == .listening { errorMessage = error.localizedDescription }
+            if phase == .starting { errorMessage = error.localizedDescription }
             return nil
         }
     }
 
-    private func listen() async throws -> AsyncStream<String> {
-        try await engine.startLive(source: source(), vocabulary: Preferences.terms) { [weak self] level in
+    private func listen() async throws -> AsyncStream<SpeechEngine.Pass> {
+        try await engine.startPhrases(source: source(), vocabulary: Preferences.terms, refreshSamples: refreshSamples) { [weak self] level in
             Task { @MainActor in self?.level = level }
         }
     }

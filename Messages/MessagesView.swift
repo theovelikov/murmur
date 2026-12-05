@@ -30,7 +30,7 @@ struct MessagesView: View {
             Task { await dictation.toggle() }
         }
         .accessibilityElement()
-        .accessibilityLabel(dictation.phase == .listening ? "Finish dictation" : "Start dictation")
+        .accessibilityLabel(dictation.isActive ? "Finish dictation" : "Start dictation")
         .accessibilityAddTraits(.isButton)
         .environment(\.colorScheme, .dark)
     }

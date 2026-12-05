@@ -20,7 +20,10 @@ struct RecentsView: View {
                     .foregroundStyle(.primary)
                 }
                 .onDelete { offsets in
-                    for index in offsets { modelContext.delete(history[index]) }
+                    for index in offsets {
+                        DictationController.shared.forget(history[index])
+                        modelContext.delete(history[index])
+                    }
                 }
             }
             .overlay {

@@ -25,13 +25,21 @@ struct KeyboardView: View {
             }
             VoiceStrands(phase: dictation.phase, level: dictation.level)
                 .frame(maxHeight: .infinity)
+                .overlay(alignment: .bottom) {
+                    Text(hint)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.55))
+                        .contentTransition(.opacity)
+                        .animation(.smooth(duration: 0.2), value: hint)
+                        .padding(.bottom, 6)
+                }
                 .contentShape(Rectangle())
                 .onTapGesture {
                     guard hasFullAccess else { return }
                     Task { await dictation.toggle() }
                 }
                 .accessibilityElement()
-                .accessibilityLabel(dictation.phase == .listening ? "Finish dictation" : "Start dictation")
+                .accessibilityLabel(dictation.isActive ? "Finish dictation" : "Start dictation")
                 .accessibilityAddTraits(.isButton)
             HStack(spacing: 8) {
                 if let globe = controls.globe {
@@ -50,6 +58,15 @@ struct KeyboardView: View {
         }
         .background(Color.black)
         .environment(\.colorScheme, .dark)
+    }
+
+    private var hint: String {
+        switch dictation.phase {
+        case .idle: hasFullAccess ? "Tap to talk" : ""
+        case .starting: "Starting mic…"
+        case .listening: "Tap when done"
+        case .finishing: "Finishing…"
+        }
     }
 
     private var notice: String? {

@@ -96,7 +96,11 @@ private struct CallHeader: View {
             case .starting:
                 Text("Starting…")
             case .listening:
-                Text(timerInterval: controller.startedAt...Date.distantFuture, countsDown: false)
+                TimelineView(.periodic(from: controller.startedAt, by: 1)) { context in
+                    let seconds = max(0, Int(context.date.timeIntervalSince(controller.startedAt)))
+                    Text(verbatim: String(format: "%d:%02d", seconds / 60, seconds % 60))
+                        .monospacedDigit()
+                }
             case .finishing:
                 Text("Finishing…")
             case .idle, .done:
@@ -164,12 +168,13 @@ private struct Transcript: View {
                     .font(.title2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
-                    .padding(.top, 36)
+                    .padding(.top, 28)
             }
             .defaultScrollAnchor(.bottom)
             .defaultScrollAnchor(.top, for: .alignment)
             .scrollIndicators(.hidden)
-            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.08)], startPoint: .top, endPoint: .bottom))
+            .mask(LinearGradient(stops: [.init(color: .clear, location: 0.02), .init(color: .black, location: 0.14)], startPoint: .top, endPoint: .bottom))
+            .padding(.top, 16)
             .contentShape(Rectangle())
             .onTapGesture {
                 if let current = controller.current, !controller.isRecording { onCopy(current) }

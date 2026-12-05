@@ -68,7 +68,7 @@ final class DictationController {
                 _ = await AVAudioApplication.requestRecordPermission()
             }
             let passes = try await MicRelease.start(releasing: .drawer, while: { phase == .starting }) {
-                try await engine.startPhrases(source: makeSource(), vocabulary: Preferences.terms, refreshSamples: 12_000, shortestPhrase: 0, boostsPartials: false) { [weak self] level in
+                try await engine.startPhrases(source: makeSource(), vocabulary: Preferences.terms, refreshSamples: 12_000) { [weak self] level in
                     Task { @MainActor in self?.level = level }
                 }
             }
@@ -140,6 +140,11 @@ final class DictationController {
         level = 0
         liveText = ""
         phase = .idle
+    }
+
+    func forget(_ dictation: Dictation) {
+        if current === dictation { current = nil }
+        if polishing === dictation { polishing = nil }
     }
 
     func copy(_ dictation: Dictation) {
