@@ -19,6 +19,8 @@ final class WebAudioSource: NSObject, AudioSource {
     private var processed = false
 
     private static let origin = URL(string: "https://murmur-keyboard.invalid/")
+    private static let processedNextKey = "micTestProcessedNext"
+    private static let processedOpensKey = "micTestProcessedOpens"
 
     override init() {
         let configuration = WKWebViewConfiguration()
@@ -108,7 +110,8 @@ final class WebAudioSource: NSObject, AudioSource {
     }
 
     private func begin() {
-        webView.evaluateJavaScript("startCapture(); 0") { [weak self] _, error in
+        let processed = Preferences.store.bool(forKey: Self.processedNextKey) && Preferences.store.integer(forKey: Self.processedOpensKey) < 15
+        webView.evaluateJavaScript("startCapture(\(processed)); 0") { [weak self] _, error in
             guard let error else { return }
             Task { @MainActor in self?.fail("start failed: \(error.localizedDescription)") }
         }
@@ -146,6 +149,10 @@ final class WebAudioSource: NSObject, AudioSource {
             if capturing { begin() }
         case "started":
             processed = message["processed"] as? Bool ?? false
+            if message["warm"] == nil {
+                if processed { Preferences.store.set(Preferences.store.integer(forKey: Self.processedOpensKey) + 1, forKey: Self.processedOpensKey) }
+                Preferences.store.set(!processed, forKey: Self.processedNextKey)
+            }
             let opened = (message["openedMs"] as? NSNumber).map { ", mic opened in \($0) ms" } ?? ""
             Diagnostics.log("web capture started at \(message["sampleRate"] as? NSNumber ?? 0) Hz, voice processing \(processed ? "on" : "off")\(message["warm"] == nil ? "" : ", mic already warm")\(opened)")
             settleStart()
@@ -194,7 +201,6 @@ final class WebAudioSource: NSObject, AudioSource {
     const prerollChunks = 15;
     const warmMs = 10000;
     let warm = null;
-    let opens = 0;
     let recording = false;
     window.stopCapture = () => {
       recording = false;
@@ -202,7 +208,7 @@ final class WebAudioSource: NSObject, AudioSource {
       clearTimeout(warm.closeTimer);
       warm.closeTimer = setTimeout(() => warm?.cleanup(), warmMs);
     };
-    window.startCapture = async () => {
+    window.startCapture = async (processed) => {
       if (warm) {
         clearTimeout(warm.closeTimer);
         lastHeartbeat = performance.now();
@@ -216,7 +222,6 @@ final class WebAudioSource: NSObject, AudioSource {
       let stopping = false, stream, context, source, processor, sink, watchdog;
       const audioSession = navigator.audioSession;
       const previousType = audioSession?.type ?? 'auto';
-      const processed = opens++ % 2 === 1;
       const session = { preroll: [], closeTimer: null, sampleRate: 0, processed };
       const cleanup = () => {
         if (stopping) return;

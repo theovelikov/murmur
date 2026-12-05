@@ -50,7 +50,7 @@ struct VoiceCard: View {
         if dictation.phase == .idle, canListen {
             Label(caption, systemImage: "mic.fill")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(palette.accent)
+                .foregroundStyle(palette.accentInk)
         } else {
             Text(caption)
                 .font(.footnote)
@@ -98,6 +98,7 @@ struct VoiceCard: View {
 
 struct VoicePalette {
     let accent: Color
+    let accentInk: Color
     let accentSoft: Color
     let surface: Color
     let border: Color
@@ -106,6 +107,7 @@ struct VoicePalette {
     init(_ scheme: ColorScheme) {
         let dark = scheme == .dark
         accent = dark ? Color(red: 0.949, green: 0.549, blue: 0.733) : Color(red: 0.855, green: 0.345, blue: 0.576)
+        accentInk = dark ? accent : Color(red: 0.69, green: 0.2, blue: 0.42)
         accentSoft = accent.opacity(0.2)
         surface = dark ? Color(red: 0.17, green: 0.163, blue: 0.167) : .white
         border = Color(white: 0.5).opacity(0.2)

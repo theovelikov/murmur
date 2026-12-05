@@ -137,7 +137,9 @@ final class SpeechEngine {
         if boosting == nil || boostedTerms != vocabulary {
             boostedTerms = vocabulary
             readyBooster = nil
+            let recognizer = recognizer
             boosting = Task { [weak self] in
+                _ = try? await recognizer?.value
                 let session = await Self.loadBoosting(vocabulary)
                 if self?.boostedTerms == vocabulary { self?.readyBooster = session }
                 return session
