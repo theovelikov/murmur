@@ -146,10 +146,11 @@ final class Microphone: @unchecked Sendable {
 }
 
 struct LoudnessScale {
-    private static let micFadeIn = 1_600
-    private static let remembered = 94
+    private static let micFadeIn = 2_400
+    private static let warmupChunks = 4
     private var seen = 0
-    private var recent: [Float] = []
+    private var warmup: [Float] = []
+    private var floor: Float?
     private var peak: Float = -40
 
     mutating func level(of buffer: AVAudioPCMBuffer) -> Float {
@@ -159,11 +160,28 @@ struct LoudnessScale {
         let decibels = 20 * log10(max((sum / Float(buffer.frameLength)).squareRoot(), 1e-6))
         seen += Int(buffer.frameLength)
         guard seen > Self.micFadeIn, decibels > -90 else { return 0 }
-        recent.append(decibels)
-        if recent.count > Self.remembered { recent.removeFirst() }
-        let floor = recent.sorted()[recent.count / 10]
-        peak = max(decibels, peak - 0.1, floor + 24)
-        return min(1, max(0, (decibels - floor - 4) / (peak - floor - 4)))
+        guard var currentFloor = floor else {
+            warmup.append(decibels)
+            if warmup.count >= Self.warmupChunks {
+                let initial = min(warmup.sorted()[warmup.count / 2], -45)
+                floor = initial
+                peak = initial + 24
+            }
+            return 0
+        }
+        if decibels < currentFloor {
+            currentFloor += (decibels - currentFloor) * 0.25
+        } else if decibels < currentFloor + 12 {
+            currentFloor += 0.03
+        } else {
+            currentFloor += 0.005
+        }
+        floor = currentFloor
+        peak = max(decibels, peak - 0.08, currentFloor + 22)
+        let above = decibels - currentFloor - 6
+        guard above > 0 else { return 0 }
+        let span = max(12, peak - currentFloor - 6)
+        return pow(min(1, above / span), 0.85)
     }
 }
 

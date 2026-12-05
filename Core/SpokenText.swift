@@ -139,18 +139,73 @@ enum SpokenText {
         return tokens
     }
 
+    private static let nonClauseStarts: Set<String> = [
+        "if", "when", "while", "because", "since", "before", "after", "once", "unless", "as", "whenever",
+        "although", "though", "even", "whereas", "whether", "whatever", "whoever", "wherever",
+        "so", "and", "but", "or", "yet", "nor",
+        "in", "on", "at", "by", "for", "from", "with", "without", "to", "of", "into", "over", "under",
+        "during", "until", "through", "between", "around", "near", "despite", "besides", "beyond",
+        "within", "about", "like", "unlike", "per", "via", "except", "plus",
+        "hey", "hi", "hello", "okay", "ok", "yeah", "yes", "no", "yep", "nope", "sorry", "please",
+        "thanks", "thank", "well", "now", "actually", "honestly", "basically", "literally", "frankly",
+        "fortunately", "unfortunately", "personally", "obviously", "clearly", "naturally", "luckily",
+        "sadly", "hopefully", "eventually", "finally", "first", "second", "third", "fourth", "fifth",
+        "next", "then", "still", "also", "however", "meanwhile", "otherwise", "therefore",
+        "furthermore", "moreover", "instead", "anyway", "all",
+        "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+    ]
+    private static let subjectContractions: Set<String> = [
+        "i'll", "i'm", "i've", "i'd", "we'll", "we're", "we've", "we'd",
+        "you'll", "you're", "you've", "you'd", "they'll", "they're", "they've", "they'd",
+        "he'll", "he's", "he'd", "she'll", "she's", "she'd", "it'll", "it's", "it'd",
+        "there's", "that's",
+    ]
+    private static let clauseAuxiliaries: Set<String> = [
+        "can", "can't", "could", "couldn't", "will", "won't", "would", "wouldn't",
+        "should", "shouldn't", "might", "must", "do", "don't", "does", "doesn't", "did", "didn't",
+        "have", "haven't", "has", "hasn't", "had", "hadn't",
+        "am", "is", "isn't", "are", "aren't", "was", "wasn't", "were", "weren't",
+        "need", "needs", "needed", "want", "wants", "wanted", "just", "still", "already", "never", "always",
+    ]
+    private static let reportingVerbs: Set<String> = [
+        "said", "says", "say", "asked", "asks", "ask", "replied", "added", "wrote", "texted",
+        "thought", "think", "thinks", "guess", "hope", "believe", "know", "mean", "means", "meant",
+        "told", "tell", "whispered", "yelled", "shouted", "noted", "explained", "claimed", "stated",
+    ]
+
+    private static func startsDeclarativeClause(_ tokens: [Token], at index: Int) -> Bool {
+        guard index + 1 < tokens.count else { return false }
+        let key = tokens[index].key
+        if subjectContractions.contains(key) { return true }
+        return subjects.union(["there"]).contains(key) && clauseAuxiliaries.contains(tokens[index + 1].key)
+    }
+
     private static func splitSplices(_ tokens: [Token]) -> [Token] {
         var tokens = tokens
         var start = 0
+        var inQuote = false
         for index in tokens.indices {
+            if tokens[index].lead.contains("\"") { inQuote = true }
             let bare = index > 0 && tokens[index - 1].tail.isEmpty && ["would", "could", "can", "will", "do", "did", "should"].contains(tokens[index].key)
                 && !whWords.union(askers).contains(tokens[start].key) && !whWords.contains(tokens[index - 1].key)
-            if index > start + 2, index + 1 < tokens.count, tokens[index - 1].tail == "," || bare, askers.contains(tokens[index].key), tokens[index].key != "any",
-               subjects.contains(tokens[index + 1].key), !subordinators.contains(tokens[start].key),
-               tokens[index...].first(where: \.endsSentence)?.tail.hasSuffix("?") == true {
+            let isQuestionSplice = index > start + 2 && index + 1 < tokens.count && (tokens[index - 1].tail == "," || bare)
+                && askers.contains(tokens[index].key) && tokens[index].key != "any"
+                && subjects.contains(tokens[index + 1].key) && !subordinators.contains(tokens[start].key)
+                && tokens[index...].first(where: \.endsSentence)?.tail.hasSuffix("?") == true
+            let leftOpener = tokens[start].key
+            let leftHasComma = tokens[start..<(max(start, index - 1))].contains { $0.tail == "," }
+            let isDeclarativeSplice = !inQuote && index > start + 2 && tokens[index - 1].tail == ","
+                && tokens[start].word.first?.isUppercase == true && !leftHasComma
+                && !tokens[max(start, index - 2)..<index].contains { reportingVerbs.contains($0.key) }
+                && !nonClauseStarts.contains(leftOpener) && !SpokenNumbers.isMonth(leftOpener)
+                && !leftOpener.hasSuffix("ing") && !leftOpener.hasSuffix("ly") && !whWords.contains(leftOpener)
+                && startsDeclarativeClause(tokens, at: index)
+            if isQuestionSplice || isDeclarativeSplice {
                 tokens[index - 1].tail = "."
                 tokens[index].word = tokens[index].word.prefix(1).uppercased() + tokens[index].word.dropFirst()
+                start = index
             }
+            if tokens[index].tail.contains("\"") { inQuote = false }
             if tokens[index].endsSentence { start = index + 1 }
         }
         return tokens
@@ -173,14 +228,23 @@ enum SpokenText {
     }
 
     private static let askers: Set<String> = ["are", "is", "can", "could", "would", "will", "do", "does", "did", "should", "have", "has", "was", "were", "shall", "may", "any"]
-    private static let notAsked: Set<String> = ["be", "been", "not", "have", "do", "it's", "that's"]
+    private static let notAsked: Set<String> = ["be", "been", "not", "have", "do", "it's", "that's", "therefore", "however", "also", "only", "still", "always", "never", "often", "already"]
+    private static let pluralSubjects: Set<String> = ["you", "we", "i", "they", "y'all", "anyone", "anybody"]
+    private static let maySubjects: Set<String> = ["i", "we", "you", "one"]
+    private static let nameVerbs: Set<String> = ["is", "was", "has", "had", "did", "said", "told", "called", "went", "came", "got", "made", "took", "wants", "needs", "likes", "thinks", "knows", "works", "lives"]
     private static let leadIns: Set<String> = ["wait", "so", "oh", "okay", "ok", "and", "but", "hey", "also"]
     private static let whWords: Set<String> = ["what", "where", "when", "why", "how", "who", "which", "whose", "that", "if", "whether"]
 
     static func asks(_ words: [String]) -> Bool {
         let words = leadIns.contains(words.first ?? "") ? Array(words.dropFirst()) : words
         guard words.count >= 3, let first = words.first, askers.contains(first) else { return false }
-        return first == "any" ? words[1] == "chance" : !notAsked.contains(words[1])
+        switch first {
+        case "any": return words[1] == "chance"
+        case "do", "have": return pluralSubjects.contains(words[1])
+        case "may": return maySubjects.contains(words[1])
+        case "will": return !notAsked.contains(words[1]) && !nameVerbs.contains(words[1])
+        default: return !notAsked.contains(words[1])
+        }
     }
 
     private static func markQuestions(_ tokens: [Token]) -> [Token] {
@@ -376,11 +440,20 @@ enum SpokenText {
         return text + (asks(Token.split(sentence).map(\.key)) ? "?" : ".")
     }
 
-    private static let freshStarts: Set<String> = ["please", "thanks", "thank", "let", "let's", "okay", "ok", "also", "hey", "second", "third", "fourth", "fifth", "next", "finally", "lastly"]
+    private static let freshStarts: Set<String> = ["please", "thanks", "thank", "let", "let's", "okay", "ok", "also", "hey", "second", "third", "fourth", "fifth", "next", "finally", "lastly", "no", "yes", "yeah", "nope", "yep", "wait", "sorry", "well", "oh"]
+    private static let questionContinuers: Set<String> = [
+        "to", "for", "with", "from", "at", "in", "on", "by", "about", "of",
+        "into", "over", "under", "after", "before", "during", "until", "through",
+        "between", "around", "without", "than", "or",
+    ]
 
     static func continues(_ phrase: String, after typed: String) -> Bool {
-        guard typed.last.map({ ".?".contains($0) }) == true, phrase.first?.isLowercase == true else { return false }
-        return !freshStarts.contains(phrase.prefix { $0.isLetter || $0 == "'" }.lowercased())
+        guard let last = typed.last, ".?".contains(last) else { return false }
+        let first = phrase.prefix { $0.isLetter || $0 == "'" }
+        guard !first.isEmpty else { return false }
+        let word = first.lowercased()
+        if phrase.first?.isLowercase == true { return !freshStarts.contains(word) }
+        return last == "?" && questionContinuers.contains(word)
     }
 
     static func openSentence(in text: String) -> String {
@@ -408,6 +481,7 @@ enum SpokenText {
         "a", "an", "the", "and", "but", "or", "so", "because", "if", "when", "then", "than", "that", "this", "these", "those",
         "it", "it's", "its", "is", "was", "are", "were", "be", "been", "being", "have", "has", "had", "do", "does", "did",
         "to", "of", "in", "on", "at", "for", "with", "from", "by", "about", "like", "just", "also", "still", "really", "very",
+        "under", "during", "until", "through", "between", "around", "without",
         "we", "we're", "you", "you're", "he", "she", "they", "they're", "me", "him", "her", "us", "them", "my", "your", "our", "their",
         "not", "no", "yes", "yeah", "maybe", "what", "how", "why", "where", "who", "which", "there", "here", "some", "any", "all",
         "more", "less", "much", "many", "can", "could", "will", "would", "should", "might", "must", "need", "needs", "want", "wants",
@@ -486,12 +560,15 @@ enum SpokenText {
             let startsSentence = kept.last.map(\.endsSentence) ?? true
             if startsSentence { capitalizeNext = true }
             let next = tokens.dropFirst(index + 1).first { !fillers.contains($0.key) }
-            if [",", ""].contains(token.tail), let last = kept.indices.last, kept[last].tail == ",", !keepsComma.contains(kept[last].key) {
-                let sentence = kept.lastIndex(where: \.endsSentence).map { last - $0 } ?? last + 1
-                if token.tail == ",", sentence >= 3, let next, newClause.contains(next.key) {
+            if [",", ""].contains(token.tail), let last = kept.indices.last, !keepsComma.contains(kept[last].key) {
+                let sentenceStart = kept.lastIndex(where: \.endsSentence).map { $0 + 1 } ?? 0
+                let sentence = last + 1 - sentenceStart
+                let commaPair = kept[last].tail == "," && token.tail == ","
+                let barePause = kept[last].tail.isEmpty && token.tail.isEmpty && !subordinators.contains(kept[sentenceStart].key)
+                if (commaPair || barePause), sentence >= 3, let next, newClause.contains(next.key) {
                     kept[last].tail = "."
                     capitalizeNext = true
-                } else {
+                } else if kept[last].tail == "," {
                     kept[last].tail = ""
                 }
             }
@@ -735,6 +812,13 @@ enum SpokenNumbers {
                 continue
             }
             if afterNumber, token.word == "P", token.endsSentence {
+                out.append(Token(lead: token.lead, word: "pm", tail: token.tail))
+                index += 1
+                continue
+            }
+            if token.key == "p", out.count >= 2,
+               let hour = smallValue(out[out.count - 2]), (1...12).contains(hour), out[out.count - 2].tail.isEmpty,
+               let minute = smallValue(out[out.count - 1]), (10...59).contains(minute), out[out.count - 1].tail.isEmpty {
                 out.append(Token(lead: token.lead, word: "pm", tail: token.tail))
                 index += 1
                 continue
@@ -1077,19 +1161,31 @@ enum WebAddress {
             }
         }
         guard parts.count >= 2, let last = parts.last, endings.contains(last) || files[last] != nil else { return nil }
+        if parts.count >= 3, parts[0] == "w", endings.contains(last) { parts[0] = "www" }
         if let file = files[last] { parts[parts.count - 1] = file }
         return (Token(lead: tokens[start].lead, word: parts.joined(separator: "."), tail: tokens[end].tail), end + 1 - start)
     }
+
+    private static let emailLeads: Set<String> = ["is", "to", "from", "at", "email", "address", "reach", "contact"]
 
     private static func localPart(_ tokens: ArraySlice<Token>) -> (token: Token, used: Int)? {
         guard let last = tokens.last, isPart(last), last.tail.isEmpty, !notNames.contains(last.key) else { return nil }
         var word = last.key
         var used = 1
         var index = tokens.endIndex - 1
-        while index - 2 >= tokens.startIndex, ["dot", "plus", "underscore"].contains(tokens[index - 1].key), tokens[index - 1].tail.isEmpty, isPart(tokens[index - 2]), tokens[index - 2].tail.isEmpty {
-            word = tokens[index - 2].key + ["dot": ".", "plus": "+", "underscore": "_"][tokens[index - 1].key]! + word
-            used += 2
-            index -= 2
+        while true {
+            if index - 2 >= tokens.startIndex, ["dot", "plus", "underscore"].contains(tokens[index - 1].key), tokens[index - 1].tail.isEmpty, isPart(tokens[index - 2]), tokens[index - 2].tail.isEmpty {
+                word = tokens[index - 2].key + ["dot": ".", "plus": "+", "underscore": "_"][tokens[index - 1].key]! + word
+                used += 2
+                index -= 2
+            } else if index - 1 >= tokens.startIndex, tokens[index - 1].tail == ".", isPart(tokens[index - 1]), !notNames.contains(tokens[index - 1].key),
+                      index - 2 < tokens.startIndex || emailLeads.contains(tokens[index - 2].key) {
+                word = tokens[index - 1].key + "." + word
+                used += 1
+                index -= 1
+            } else {
+                break
+            }
         }
         return (Token(lead: tokens[index].lead, word: word, tail: ""), used)
     }

@@ -235,6 +235,20 @@ struct SpokenTextTests {
         ("Cut the board to three and a half inch.", "Cut the board to 3.5 inches."),
         ("It's a three inch screen.", "It's a 3 inch screen."),
         ("Can we move it from eight forty five A N to ten A N?", "Can we move it from 8:45 AM to 10 AM?"),
+        ("I have to go now, I'll call you later.", "I have to go now. I'll call you later."),
+        ("We can take my car, there's room for the stroller.", "We can take my car. There's room for the stroller."),
+        ("Call me tomorrow, I can pick you up then.", "Call me tomorrow. I can pick you up then."),
+        ("Have a good day.", "Have a good day."),
+        ("Do your best.", "Do your best."),
+        ("May 12th is fine.", "May 12th is fine."),
+        ("Have you eaten yet.", "Have you eaten yet?"),
+        ("Do you want coffee.", "Do you want coffee?"),
+        ("All things considered, we should go.", "All things considered, we should go."),
+        ("Similarly, by using it, you save time.", "Similarly, by using it, you save time."),
+        ("My email is Sam. Lee at example dot org.", "My email is sam.lee@example.org."),
+        ("The schedule is at w dot example dot org.", "The schedule is at www.example.org."),
+        ("I moved our reservation to eight fifteen p, we still have the patio table.", "I moved our reservation to 8:15 PM. We still have the patio table."),
+        ("We can take my car uh there's room for the stroller.", "We can take my car. There's room for the stroller."),
     ])
     func writesAddressesPunctuationAndLists(spoken: String, written: String) {
         #expect(SpokenText.format(spoken) == written)

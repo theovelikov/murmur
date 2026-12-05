@@ -41,7 +41,10 @@ final class KeyboardViewController: UIInputViewController {
             host.view.heightAnchor.constraint(equalToConstant: 260),
         ])
         host.didMove(toParent: self)
-        if hasFullAccess { dictation.warmUp() }
+        if hasFullAccess {
+            dictation.warmUp()
+            Self.microphone.prewarm()
+        }
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -57,6 +60,7 @@ final class KeyboardViewController: UIInputViewController {
             guard let self else { return }
             typer.discardRecording(in: ProxyTarget(proxy: textDocumentProxy))
         }
+        heartbeat?.cancel()
         heartbeat = Task { [dictation] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5))
@@ -70,9 +74,11 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         heartbeat?.cancel()
+        heartbeat = nil
         guard Self.current === self else { return }
-        Task {
+        Task { [weak self] in
             await Self.dictation.stop()
+            guard Self.current == nil || Self.current === self else { return }
             Self.microphone.coolDown()
         }
     }

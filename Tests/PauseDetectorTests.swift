@@ -103,6 +103,21 @@ struct PauseDetectorTests {
         #expect(quiet.allSatisfy { $0 < 0.1 })
     }
 
+    @Test func waveStaysCalmDuringFadeInAndAliveThroughContinuousSpeech() {
+        var loudness = LoudnessScale()
+        let pcm = { (amplitude: Float) -> AVAudioPCMBuffer in
+            let buffer = AVAudioPCMBuffer(pcmFormat: SpeechEngine.format, frameCapacity: 341)!
+            buffer.frameLength = 341
+            for index in 0..<341 { buffer.floatChannelData![0][index] = amplitude }
+            return buffer
+        }
+        let fadeIn = [Float(0.0), 0.00005, 0.0002, 0.0008, 0.0018, 0.0019, 0.002, 0.0019, 0.002, 0.0021, 0.002]
+        let roomLevels = fadeIn.map { loudness.level(of: pcm($0)) } + (0..<15).map { _ in loudness.level(of: pcm(0.002)) }
+        #expect(roomLevels.allSatisfy { $0 < 0.1 })
+        let speechLevels = (0..<190).map { _ in loudness.level(of: pcm(0.03)) }
+        #expect(speechLevels.suffix(30).allSatisfy { $0 > 0.5 })
+    }
+
     @Test func remembersWhereSpeechLastSounded() {
         let samples = Self.buffer([(0.3, 0.001), (1.0, 0.1), (0.4, 0.001)])
         var detector = PauseDetector()

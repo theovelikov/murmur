@@ -82,6 +82,29 @@ struct PhraseTyperTests {
         #expect(field.text == "Can you set the thermostat to 72 degrees? Please check it.")
     }
 
+    @Test func aCapitalizedContinuationCarriesAQuestionAcrossAPause() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.startRecording()
+        typer.show("Can you set the thermostat?", final: true, in: field)
+        typer.show("To 72 degrees.", final: true, in: field)
+        #expect(field.text == "Can you set the thermostat to 72 degrees?")
+        typer.show("No, wait.", final: true, in: field)
+        #expect(field.text == "Can you set the thermostat to 72 degrees? No, wait.")
+    }
+
+    @Test func aRejectedPartialContinuationRestoresThePreviousMark() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.startRecording()
+        typer.show("Can you set the thermostat?", final: true, in: field)
+        typer.show("to 72 degrees", final: false, in: field)
+        typer.show("to 72 degrees", final: false, in: field)
+        #expect(field.text == "Can you set the thermostat to 72 degrees")
+        typer.show("", final: true, in: field)
+        #expect(field.text == "Can you set the thermostat?")
+    }
+
     @Test func aQuestionFinishedInTheNextPhraseEndsWithAQuestionMark() {
         let field = FakeField("Hi.")
         var typer = PhraseTyper()

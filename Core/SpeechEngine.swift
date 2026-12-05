@@ -105,7 +105,7 @@ final class SpeechEngine {
             var gate = ForegroundGate()
             var phraseStart = 0
             var heard = 0
-            var spoke = false
+            var livePasses = 0
             while !Task.isCancelled {
                 let finished = recording.finished
                 let end = samples.count
@@ -127,21 +127,22 @@ final class SpeechEngine {
                     continuation.yield(Pass(text: text, final: true))
                     phraseStart = cut
                     heard = cut
-                    spoke = false
+                    livePasses = 0
                     if finished, cut >= end { return }
                     continue
                 }
-                if end - phraseStart >= Self.minimumSamples, end - heard >= (spoke ? refreshSamples : refreshSamples / 2), detector.lastSpeech > heard {
+                if end - phraseStart >= Self.minimumSamples, end - heard >= (livePasses >= 2 ? refreshSamples : refreshSamples / 2), detector.lastSpeech > heard {
                     heard = end
                     let audio = samples.slice(phraseStart..<end)
                     if let needed = gate.confidenceNeeded(for: audio), let heard = try? await Self.recognize(audio, with: manager, boosting: nil),
                        heard.confidence >= needed, !Task.isCancelled {
                         let tidied = tidy(heard.text)
-                        spoke = spoke || !tidied.isEmpty
+                        if !tidied.isEmpty { livePasses += 1 }
                         continuation.yield(Pass(text: tidied, final: false))
                     }
                 }
-                try? await Task.sleep(for: .milliseconds(80))
+                if recording.finished { continue }
+                try? await Task.sleep(for: .milliseconds(25))
             }
         }
         return passes

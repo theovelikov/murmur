@@ -102,6 +102,7 @@ struct Result: Codable {
     let written: String
     let ms: Int
 
+    @MainActor
     init(phrases: [String], ms: Int) {
         self.phrases = phrases
         heard = phrases.joined(separator: " ")
@@ -110,19 +111,24 @@ struct Result: Codable {
     }
 }
 
+@MainActor
+private final class BufferTarget: TypingTarget {
+    var textBefore = ""
+    let selection = ""
+    func type(_ text: String) { textBefore += text }
+    func deleteBackward() { textBefore.removeLast() }
+}
+
+@MainActor
 func typed(_ phrases: [String]) -> String {
-    let written = phrases.map(SpokenText.format).filter { !$0.isEmpty }.reduce("") { typed, phrase in
-        guard let last = typed.last else { return phrase }
-        if last.isNewline { return typed + SpokenText.bulleted(phrase.prefix(1).uppercased() + phrase.dropFirst()) }
-        let gap = phrase.first?.isNewline == true ? "" : " "
-        if SpokenText.continues(phrase, after: typed) {
-            return typed.dropLast() + gap + SpokenText.continuing(last == "?" ? SpokenText.asking(phrase) : phrase)
-        }
-        if phrase.first?.isNewline == true, SpokenText.endsListLine(typed) { return typed.dropLast() + phrase }
-        if ".!?".contains(last) { return typed + gap + phrase.prefix(1).uppercased() + phrase.dropFirst() }
-        return typed + gap + SpokenText.continuing(SpokenText.carrying(phrase, sentence: SpokenText.openSentence(in: typed)))
+    var typer = PhraseTyper()
+    let target = BufferTarget()
+    typer.startRecording()
+    let formatted = phrases.map(SpokenText.format).filter { !$0.isEmpty }
+    for (index, phrase) in formatted.enumerated() {
+        typer.show(index == formatted.count - 1 ? SpokenText.ending(phrase) : phrase, final: true, in: target)
     }
-    return SpokenText.ending(written.prefix(1).uppercased() + written.dropFirst())
+    return target.textBefore
 }
 
 func save(_ results: [String: Result], to output: URL) throws {
@@ -151,7 +157,7 @@ func firstWordDelay(_ all: [Float], refresh: Int, early: Int) async throws -> In
     var detector = PauseDetector()
     var phraseStart = 0
     var heard = 0
-    var spoke = false
+    var livePasses = 0
     var guess: [Substring] = []
     var onset: Int?
     var now = 0
@@ -167,7 +173,7 @@ func firstWordDelay(_ all: [Float], refresh: Int, early: Int) async throws -> In
         return text
     }
     while now < all.count + 32_000 {
-        advance(to: now + 1_280)
+        advance(to: now + 400)
         let finished = now >= all.count
         let end = samples.count
         let cut = detector.nextCut(in: samples, after: phraseStart) ?? (finished ? end : nil)
@@ -181,16 +187,16 @@ func firstWordDelay(_ all: [Float], refresh: Int, early: Int) async throws -> In
             }
             phraseStart = cut
             heard = cut
-            spoke = false
+            livePasses = 0
             guess = []
             if finished { return nil }
             continue
         }
-        if end - phraseStart >= minimumSamples, end - heard >= (spoke ? refresh : early), detector.lastSpeech > heard {
+        if end - phraseStart >= minimumSamples, end - heard >= (livePasses >= 2 ? refresh : early), detector.lastSpeech > heard {
             heard = end
             let audio = samples.slice(phraseStart..<end)
             let words = try await elapsed { try await recognizeLive(audio) }.split(separator: " ")
-            spoke = spoke || !words.isEmpty
+            if !words.isEmpty { livePasses += 1 }
             if let first = words.first, guess.first == first, let onset { return now - onset }
             guess = words
         }

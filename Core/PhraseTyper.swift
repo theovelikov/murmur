@@ -21,6 +21,7 @@ struct PhraseTyper {
     private var replaced = ""
     private var mayReplace = true
     private var asked = false
+    private var trimmedMark: Character?
     private var opened = ""
     private var onNewLine = false
 
@@ -89,11 +90,11 @@ struct PhraseTyper {
             if SpokenText.continues(text, after: earlier), target.selection.isEmpty, target.textBefore.hasSuffix(earlier.suffix(8)) {
                 asked = earlier.last == "?"
                 target.deleteBackward()
-                earlier.removeLast()
+                trimmedMark = earlier.removeLast()
                 capitalize = false
             } else if text.first?.isNewline == true, SpokenText.endsListLine(earlier), target.selection.isEmpty, target.textBefore.hasSuffix(earlier.suffix(8)) {
                 target.deleteBackward()
-                earlier.removeLast()
+                trimmedMark = earlier.removeLast()
             }
         }
         let text = onNewLine ? SpokenText.bulleted(text) : text
@@ -116,6 +117,12 @@ struct PhraseTyper {
         let fresh = String(wanted.dropFirst(kept))
         if !fresh.isEmpty { target.type(fresh) }
         typed = wanted
+        if typed.isEmpty, let mark = trimmedMark {
+            target.type(String(mark))
+            earlier.append(mark)
+            trimmedMark = nil
+            asked = false
+        }
     }
 
     private mutating func writeRest(of words: [Substring], after flushed: [Substring], in target: TypingTarget) {
@@ -162,6 +169,7 @@ struct PhraseTyper {
     private mutating func reset() {
         typed = ""
         asked = false
+        trimmedMark = nil
         opened = ""
         onNewLine = false
         detached = false

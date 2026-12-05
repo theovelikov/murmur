@@ -36,7 +36,8 @@ final class DictationController {
     @ObservationIgnored private let polisher = Polisher()
     @ObservationIgnored private var updates: Task<Void, Never>?
     @ObservationIgnored private var stopRequested = false
-    @ObservationIgnored private var committed: [String] = []
+    @ObservationIgnored private var typer = PhraseTyper()
+    @ObservationIgnored private var buffer = TranscriptBuffer()
     @ObservationIgnored private var shortcutMayEcho = false
 
     var isRecording: Bool { phase == .starting || phase == .listening }
@@ -72,7 +73,9 @@ final class DictationController {
         heardNothing = false
         needsMicrophoneAccess = false
         stopRequested = false
-        committed = []
+        typer = PhraseTyper()
+        buffer = TranscriptBuffer()
+        typer.startRecording()
         liveText = ""
         errorMessage = nil
         current = nil
@@ -114,7 +117,7 @@ final class DictationController {
         await engine.finishLive()
         await updates?.value
         updates = nil
-        let raw = committed.joined(separator: " ")
+        let raw = buffer.textBefore.trimmingCharacters(in: .whitespacesAndNewlines)
         liveText = raw
         guard !raw.isEmpty else {
             heardNothing = true
@@ -170,9 +173,8 @@ final class DictationController {
 
     private func show(_ pass: SpeechEngine.Pass) {
         let text = pass.text.trimmingCharacters(in: .whitespaces)
-        let phrases = text.isEmpty ? committed : committed + [text]
-        if pass.final { committed = phrases }
-        liveText = phrases.joined(separator: " ")
+        typer.show(text, final: pass.final, in: buffer)
+        liveText = buffer.textBefore
     }
 
     private func fail(_ error: Error) {
@@ -181,6 +183,21 @@ final class DictationController {
         phase = .idle
         level = 0
         updates?.cancel()
+    }
+}
+
+@MainActor
+private final class TranscriptBuffer: TypingTarget {
+    var textBefore = ""
+    let selection = ""
+
+    func type(_ text: String) {
+        textBefore += text
+    }
+
+    func deleteBackward() {
+        guard !textBefore.isEmpty else { return }
+        textBefore.removeLast()
     }
 }
 

@@ -15,7 +15,7 @@ struct VoiceCard: View {
                 .frame(height: 36)
                 .padding(.horizontal, 10)
                 .padding(.top, 4)
-            VoiceWave(phase: dictation.phase, level: dictation.level, palette: palette)
+            VoiceWave(dictation: dictation, palette: palette)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.horizontal, 20)
             captionView
@@ -116,8 +116,7 @@ struct VoicePalette {
 }
 
 private struct VoiceWave: View {
-    let phase: LiveDictation.Phase
-    let level: Float
+    let dictation: LiveDictation
     let palette: VoicePalette
     @State private var motion = WaveMotion()
 
@@ -126,25 +125,26 @@ private struct VoiceWave: View {
     private static let ripple = 0.035
 
     var body: some View {
+        let phase = dictation.phase
         TimelineView(.animation(paused: phase == .idle)) { context in
             Canvas { canvas, size in
-                draw(in: &canvas, size: size, at: context.date.timeIntervalSinceReferenceDate)
+                if phase == .listening { motion.target = Double(dictation.level) }
+                draw(in: &canvas, size: size, phase: phase, at: context.date.timeIntervalSinceReferenceDate)
             }
         }
-        .onChange(of: level, initial: true) { _, level in
-            motion.target = Double(level)
-        }
-        .onChange(of: phase) { _, _ in
+        .onChange(of: phase) { _, phase in
             motion.reset()
+            if phase == .listening { motion.target = Double(dictation.level) }
         }
         .accessibilityHidden(true)
     }
 
-    private func draw(in canvas: inout GraphicsContext, size: CGSize, at time: Double) {
+    private func draw(in canvas: inout GraphicsContext, size: CGSize, phase: LiveDictation.Phase, at time: Double) {
+        guard size.width > 0, size.height > 0 else { return }
         let count = Self.half * 2 + 1
         let slot = size.width / CGFloat(count)
         let barWidth = min(6, slot * 0.6)
-        let tallest = max(Self.rest, size.height)
+        let tallest = max(Self.rest, size.height - 12)
         let levels = phase == .listening ? motion.levels(at: time, bars: Self.half + 1, spacing: Self.ripple) : []
         for index in 0..<count {
             let distance = abs(index - Self.half)
