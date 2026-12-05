@@ -6,32 +6,34 @@ struct RecentsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \Dictation.createdAt, order: .reverse) private var history: [Dictation]
+    @State private var copiedID: Dictation.ID?
 
     private func copy(_ item: Dictation) {
         onCopy(item)
-        dismiss()
+        copiedID = item.id
+        Task {
+            try? await Task.sleep(for: .seconds(1.2))
+            if copiedID == item.id { copiedID = nil }
+        }
     }
 
     var body: some View {
         NavigationStack {
             List {
                 ForEach(history) { item in
-                    HStack(spacing: 12) {
-                        NavigationLink {
-                            RecentDetail(item: item) { copy(item) }
-                        } label: {
-                            RecentRow(item: item)
-                        }
-                        Button {
-                            copy(item)
-                        } label: {
-                            Image(systemName: "doc.on.doc")
-                                .frame(width: 44, height: 44)
-                                .contentShape(.rect)
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Copy")
+                    NavigationLink {
+                        RecentDetail(item: item, copied: copiedID == item.id) { copy(item) }
+                    } label: {
+                        RecentRow(item: item, copied: copiedID == item.id)
                     }
+                    .swipeActions(edge: .leading) {
+                        Button("Copy", systemImage: "doc.on.doc") { copy(item) }
+                            .tint(Color(red: 0.855, green: 0.345, blue: 0.576))
+                    }
+                    .contextMenu {
+                        Button("Copy", systemImage: "doc.on.doc") { copy(item) }
+                    }
+                    .accessibilityAction(named: "Copy") { copy(item) }
                 }
                 .onDelete { offsets in
                     for index in offsets {
@@ -53,11 +55,13 @@ struct RecentsView: View {
                 }
             }
         }
+        .sensoryFeedback(.success, trigger: copiedID) { _, id in id != nil }
     }
 }
 
 private struct RecentDetail: View {
     let item: Dictation
+    let copied: Bool
     let copy: () -> Void
 
     var body: some View {
@@ -71,8 +75,9 @@ private struct RecentDetail: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .bottomBar) {
-                Button("Copy", systemImage: "doc.on.doc", action: copy)
+                Button(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc", action: copy)
                     .labelStyle(.titleAndIcon)
+                    .contentTransition(.symbolEffect(.replace))
             }
         }
     }
@@ -80,22 +85,25 @@ private struct RecentDetail: View {
 
 private struct RecentRow: View {
     let item: Dictation
+    let copied: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.text)
-                    .lineLimit(3)
-                HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(item.text)
+                .lineLimit(3)
+            HStack(spacing: 6) {
+                if copied {
+                    Label("Copied", systemImage: "checkmark")
+                        .foregroundStyle(.tint)
+                } else {
                     Text(item.createdAt, format: .relative(presentation: .named))
                     if item.polished != nil {
                         Image(systemName: "sparkles")
                     }
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .font(.caption)
+            .foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)

@@ -67,10 +67,15 @@ private struct Key: View {
             .font(.body)
             .foregroundStyle(Color.primary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(KeyShape(pressed: false))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KeyStyle())
         .accessibilityLabel(label)
+    }
+}
+
+private struct KeyStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.background(KeyShape(pressed: configuration.isPressed))
     }
 }
 

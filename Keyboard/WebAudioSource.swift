@@ -63,9 +63,14 @@ final class WebAudioSource: NSObject, AudioSource {
     func stop() {
         guard capturing else { return }
         settleStart(throwing: CancellationError())
-        webView.evaluateJavaScript("stopCapture(); 0")
-        end()
-        Diagnostics.log("web capture stopped after \(samplesReceived / 16_000) s of audio")
+        heartbeat?.invalidate()
+        heartbeat = nil
+        capturing = false
+        webView.evaluateJavaScript("stopCapture(); 0") { [weak self] _, _ in
+            guard let self, !capturing else { return }
+            Diagnostics.log("web capture stopped after \(Double(samplesReceived) / 16_000) s of audio")
+            end()
+        }
     }
 
     private func begin() {
@@ -109,7 +114,7 @@ final class WebAudioSource: NSObject, AudioSource {
             Diagnostics.log("web capture started at \(message["sampleRate"] as? NSNumber ?? 0) Hz")
             settleStart()
         case "audio":
-            guard capturing, let base64 = message["data"] as? String, let data = Data(base64Encoded: base64),
+            guard onBuffer != nil, let base64 = message["data"] as? String, let data = Data(base64Encoded: base64),
                   let buffer = Self.buffer(from: data)
             else { return }
             samplesReceived += Int(buffer.frameLength)

@@ -6,15 +6,17 @@ final class FakeField: TypingTarget {
     var text: String
     var deletes = 0
     var shows: Int?
-    var hasSelection = false
+    var selected = ""
 
     init(_ text: String = "") {
         self.text = text
     }
 
     var textBefore: String { shows.map { String(text.suffix($0)) } ?? text }
+    var hasSelection: Bool { !selected.isEmpty }
 
     func type(_ typed: String) {
+        selected = ""
         text += typed
     }
 
@@ -59,7 +61,7 @@ struct PhraseTyperTests {
         #expect(field.text == "Ship it. Run the tests then merge")
     }
 
-    @Test func leavesTextAloneOnceTheUserEditsIt() {
+    @Test func keepsTheUsersEditAndAddsTheWordsSpokenAfterIt() {
         let field = FakeField()
         var typer = PhraseTyper()
         typer.show("Hello word", final: true, in: field)
@@ -67,9 +69,9 @@ struct PhraseTyperTests {
         typer.show("again", final: false, in: field)
         field.text += "!"
         typer.show("again and", final: true, in: field)
-        #expect(field.text == "Hello word again!")
+        #expect(field.text == "Hello word again! And")
         typer.show("next", final: true, in: field)
-        #expect(field.text == "Hello word again! Next")
+        #expect(field.text == "Hello word again! And next")
     }
 
     @Test func aKeyPressMidPhraseTypesTheGuessThenAddsTheRestAfterIt() {
@@ -136,6 +138,37 @@ struct PhraseTyperTests {
         #expect(field.text == "Send it by Friday and copy alex")
     }
 
+    @Test func aCorrectionJustBeforeTheFinalKeepsTheRestOfThePhrase() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.show("send it by friday", final: false, in: field)
+        typer.show("send it by friday and", final: false, in: field)
+        field.text = "Send it by Monday"
+        typer.show("send it by friday and copy alex", final: true, in: field)
+        #expect(field.text == "Send it by Monday and copy alex")
+    }
+
+    @Test func aCorrectionThenSpaceKeepsEveryWordAfterIt() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.show("send it by friday", final: false, in: field)
+        typer.show("send it by friday and", final: false, in: field)
+        field.text = "Send it by Monday"
+        typer.flush(in: field, typingGuess: true)
+        field.text += " "
+        typer.show("send it by friday and copy alex", final: true, in: field)
+        #expect(field.text == "Send it by Monday and copy alex")
+    }
+
+    @Test func dictatingOverASelectionReplacesIt() {
+        let field = FakeField("Hi ")
+        field.selected = "old text"
+        var typer = PhraseTyper()
+        typer.show("new words", final: true, in: field)
+        #expect(field.text == "Hi new words")
+        #expect(!field.hasSelection)
+    }
+
     @Test func anEarlyCorrectionStillLetsLaterWordsType() {
         let field = FakeField()
         var typer = PhraseTyper()
@@ -173,7 +206,7 @@ struct PhraseTyperTests {
         var typer = PhraseTyper()
         typer.startRecording()
         typer.show("more words", final: true, in: field)
-        field.hasSelection = true
+        field.selected = "words"
         typer.discardRecording(in: field)
         #expect(field.text == "Draft more words")
     }

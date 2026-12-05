@@ -9,6 +9,11 @@ final class KeyboardViewController: UIInputViewController {
     private var dictation: LiveDictation { Self.dictation }
     private var heartbeat: Task<Void, Never>?
     private var typer = PhraseTyper()
+    private let tap = UIImpactFeedbackGenerator(style: .light)
+
+    override func loadView() {
+        inputView = ClickingInputView(frame: .zero, inputViewStyle: .keyboard)
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -75,6 +80,8 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func press(typingGuess: Bool, _ key: (UITextDocumentProxy) -> Void) {
+        UIDevice.current.playInputClick()
+        tap.impactOccurred()
         typer.flush(in: ProxyTarget(proxy: textDocumentProxy), typingGuess: typingGuess)
         key(textDocumentProxy)
     }
@@ -90,6 +97,10 @@ final class KeyboardViewController: UIInputViewController {
         Diagnostics.log("microphone ended: \(reason)")
         return "The microphone stopped. Tap to talk again."
     }
+}
+
+private final class ClickingInputView: UIInputView, UIInputViewAudioFeedback {
+    var enableInputClicksWhenVisible: Bool { true }
 }
 
 private struct ProxyTarget: TypingTarget {

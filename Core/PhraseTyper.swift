@@ -23,9 +23,7 @@ struct PhraseTyper {
         defer { if final { finishPhrase() } }
         let words = text.split(separator: " ")
         if final, let flushed {
-            let rest = words.dropFirst(Self.end(of: flushed, in: words))
-            reset()
-            write(rest.joined(separator: " "), in: target)
+            writeRest(of: words, after: flushed, in: target)
             return
         }
         guard !detached else { return }
@@ -43,6 +41,9 @@ struct PhraseTyper {
             }
         }
         write(settled.joined(separator: " "), in: target)
+        if final, detached, let flushed {
+            writeRest(of: words, after: flushed, in: target)
+        }
     }
 
     mutating func flush(in target: TypingTarget, typingGuess: Bool) {
@@ -50,7 +51,7 @@ struct PhraseTyper {
         if typingGuess, guess.count > settled.count, guess.starts(with: settled) { settled = guess }
         write(settled.joined(separator: " "), in: target)
         detached = true
-        flushed = settled
+        flushed = flushed ?? settled
         earlier = ""
     }
 
@@ -77,7 +78,7 @@ struct PhraseTyper {
         let wanted = text.isEmpty ? "" : lead + (capitalize && !Self.keepsCase(text) ? text.prefix(1).uppercased() + text.dropFirst() : text)
         let kept = zip(typed, wanted).prefix { $0 == $1 }.count
         let stale = typed.count - kept
-        guard !target.hasSelection, target.textBefore.hasSuffix(typed.suffix(max(stale, 8))) else {
+        guard typed.isEmpty || !target.hasSelection && target.textBefore.hasSuffix(typed.suffix(max(stale, 8))) else {
             detached = true
             flushed = flushed ?? typed.split(separator: " ")
             return
@@ -86,6 +87,12 @@ struct PhraseTyper {
         let fresh = String(wanted.dropFirst(kept))
         if !fresh.isEmpty { target.type(fresh) }
         typed = wanted
+    }
+
+    private mutating func writeRest(of words: [Substring], after flushed: [Substring], in target: TypingTarget) {
+        let rest = words.dropFirst(Self.end(of: flushed, in: words))
+        reset()
+        write(rest.joined(separator: " "), in: target)
     }
 
     private static let liveRewriteLimit = 3

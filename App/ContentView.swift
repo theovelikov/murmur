@@ -35,7 +35,7 @@ struct ContentView: View {
         .sheet(item: $sheet) { sheet in
             Group {
                 switch sheet {
-                case .recents: RecentsView { copy($0, original: false) }
+                case .recents: RecentsView { controller.copy($0, original: false) }
                 case .settings: SettingsView()
                 }
             }

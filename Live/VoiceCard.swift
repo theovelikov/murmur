@@ -27,6 +27,7 @@ struct VoiceCard: View {
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(palette.border, lineWidth: 1))
         .contentShape(.rect(cornerRadius: 16))
         .onTapGesture(perform: toggle)
+        .sensoryFeedback(.impact(weight: .light), trigger: dictation.phase == .listening) { _, listening in listening }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityAddTraits(.isButton)
