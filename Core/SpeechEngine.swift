@@ -15,10 +15,6 @@ final class SampleBuffer: Sendable {
         samples.withLock { $0.append(contentsOf: chunk) }
     }
 
-    func snapshot() -> [Float] {
-        samples.withLock { $0 }
-    }
-
     var count: Int {
         samples.withLock { $0.count }
     }
@@ -35,6 +31,7 @@ struct PauseDetector {
     private static let longestPhrase = 16_000 * 25
 
     private var scanned = 0
+    private(set) var lastSpeech = 0
     private var recent: [Float] = []
     private var heardSpeech = false
     private var quietWindows = 0
@@ -50,6 +47,7 @@ struct PauseDetector {
             if level > max(floor * 3, 0.003) {
                 heardSpeech = true
                 quietWindows = 0
+                lastSpeech = scanned
             } else {
                 quietWindows += 1
             }
@@ -120,13 +118,10 @@ final class SpeechEngine {
 
     nonisolated static let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
     private static let minimumSamples = 4_800
-    private static let refreshSamples = 4_000
 
     private final class Recording {
         let samples = SampleBuffer()
-        let reuse = BatchWindowReuseContext()
         let source: AudioSource
-        var previews: Task<Void, Never>?
         var live: Task<Void, Never>?
         var finished = false
 
@@ -152,75 +147,79 @@ final class SpeechEngine {
         }
     }
 
-    func start(source: AudioSource, vocabulary: [String], previews showsPreviews: Bool = true, onLevel: @escaping LevelSink) throws -> AsyncStream<String> {
-        warmUp(vocabulary: vocabulary)
-        let recording = Recording(source: source)
-        let samples = recording.samples
-        let reuse = recording.reuse
-        try source.start(format: Self.format, onBuffer: { samples.append($0) }, onLevel: onLevel)
-        self.recording = recording
-        let (previews, continuation) = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        guard showsPreviews else {
-            continuation.finish()
-            return previews
-        }
-        let recognizer = recognizer
-        recording.previews = Task {
-            defer { continuation.finish() }
-            guard let manager = try? await recognizer?.value else { return }
-            var transcribed = 0
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(700))
-                let audio = samples.snapshot()
-                guard audio.count >= Self.minimumSamples, audio.count > transcribed, !Task.isCancelled else { continue }
-                transcribed = audio.count
-                if let result = try? await Self.transcribe(audio, with: manager, reuse: reuse), !Task.isCancelled {
-                    continuation.yield(result.text)
-                }
-            }
-        }
-        return previews
+    struct Pass: Sendable {
+        let text: String
+        let final: Bool
     }
 
-    func startLive(source: AudioSource, vocabulary: [String], onLevel: @escaping LevelSink) throws -> AsyncStream<String> {
+    func startLive(source: AudioSource, vocabulary: [String], onLevel: @escaping LevelSink) async throws -> AsyncStream<String> {
+        let passes = try await startPhrases(source: source, vocabulary: vocabulary, refreshSamples: 4_000, shortestPhrase: 0, boostsPartials: true, onLevel: onLevel)
+        let (chunks, continuation) = AsyncStream<String>.makeStream()
+        let relay = Task {
+            var words = LiveWords()
+            for await pass in passes {
+                if let chunk = words.update(pass.text, final: pass.final) {
+                    Diagnostics.log("chunk: \(chunk.split(separator: " ").count) words")
+                    continuation.yield(chunk)
+                }
+                if pass.final { words = LiveWords() }
+            }
+            continuation.finish()
+        }
+        continuation.onTermination = { _ in relay.cancel() }
+        return chunks
+    }
+
+    func startPhrases(source: AudioSource, vocabulary: [String], refreshSamples: Int, shortestPhrase: Int, boostsPartials: Bool, onLevel: @escaping LevelSink) async throws -> AsyncStream<Pass> {
         warmUp(vocabulary: vocabulary)
         let recording = Recording(source: source)
         let samples = recording.samples
-        try source.start(format: Self.format, onBuffer: { samples.append($0) }, onLevel: onLevel)
         self.recording = recording
-        let (chunks, continuation) = AsyncStream<String>.makeStream()
+        do {
+            try await source.start(format: Self.format, onBuffer: { samples.append($0) }, onLevel: onLevel)
+        } catch {
+            if self.recording === recording { self.recording = nil }
+            throw error
+        }
+        guard self.recording === recording else {
+            source.stop()
+            throw CancellationError()
+        }
+        let (passes, continuation) = AsyncStream<Pass>.makeStream()
         let recognizer = recognizer
         recording.live = Task {
             defer { continuation.finish() }
             guard let manager = try? await recognizer?.value else { return }
             var detector = PauseDetector()
-            var words = LiveWords()
             var phraseStart = 0
             var heard = 0
             while !Task.isCancelled {
                 let finished = recording.finished
                 let end = samples.count
-                let cut = detector.nextCut(in: samples, after: phraseStart) ?? (finished ? end : nil)
-                let phraseEnd = cut ?? end
-                if phraseEnd - phraseStart >= Self.minimumSamples, cut != nil || phraseEnd - heard >= Self.refreshSamples {
-                    heard = phraseEnd
-                    if let text = try? await Self.recognize(samples.slice(phraseStart..<phraseEnd), with: manager, boosting: readyBooster),
-                       !Task.isCancelled,
-                       let chunk = words.update(text, final: cut != nil) {
-                        Diagnostics.log("chunk at \(Double(phraseEnd) / 16_000)s: \(chunk.split(separator: " ").count) words")
-                        continuation.yield(chunk)
+                let pause = detector.nextCut(in: samples, after: phraseStart).flatMap { $0 - phraseStart >= shortestPhrase ? $0 : nil }
+                if let cut = pause ?? (finished ? end : nil) {
+                    var text = ""
+                    if cut - phraseStart >= Self.minimumSamples {
+                        text = (try? await Self.recognize(samples.slice(phraseStart..<cut), with: manager, boosting: readyBooster)) ?? ""
                     }
-                }
-                if let cut {
+                    if Task.isCancelled { return }
+                    continuation.yield(Pass(text: text, final: true))
                     phraseStart = cut
-                    words = LiveWords()
+                    heard = cut
                     if finished, cut >= end { return }
                     continue
+                }
+                if end - phraseStart >= Self.minimumSamples, end - heard >= refreshSamples, detector.lastSpeech > heard {
+                    heard = end
+                    if let text = try? await Self.recognize(samples.slice(phraseStart..<end), with: manager, boosting: boostsPartials ? readyBooster : nil),
+                       !Task.isCancelled {
+                        continuation.yield(Pass(text: text, final: false))
+                    }
                 }
                 try? await Task.sleep(for: .milliseconds(80))
             }
         }
-        return chunks
+        return passes
     }
 
     func finishLive() async {
@@ -231,30 +230,8 @@ final class SpeechEngine {
         await recording.live?.value
     }
 
-    func stop() async throws -> String {
-        guard let recording else { return "" }
-        self.recording = nil
-        recording.source.stop()
-        recording.previews?.cancel()
-        let audio = recording.samples.snapshot()
-        guard audio.count >= Self.minimumSamples else { return "" }
-        guard let recognizer else { throw SpeechEngineError.modelUnavailable("not loaded") }
-        let manager: AsrManager
-        do {
-            manager = try await recognizer.value
-        } catch {
-            throw SpeechEngineError.modelUnavailable(error.localizedDescription)
-        }
-        let result = try await Self.transcribe(audio, with: manager, reuse: recording.reuse)
-        guard let session = await boosting?.value,
-              let boosted = await session.rescore(text: result.text, tokenTimings: result.tokenTimings ?? [], audioSamples: audio)
-        else { return result.text }
-        return boosted.text
-    }
-
     func cancel() {
         recording?.source.stop()
-        recording?.previews?.cancel()
         recording?.live?.cancel()
         recording = nil
     }
@@ -265,7 +242,6 @@ final class SpeechEngine {
         Diagnostics.log("model load started, \(os_proc_available_memory() / 1_000_000) MB free")
         do {
             let manager = try await Task.detached(priority: .userInitiated) {
-                Self.removeDownloadedModels()
                 let configuration = AsrModels.defaultConfiguration()
                 configuration.computeUnits = .cpuOnly
                 let models = try AsrModels.loadLocal(from: BundledModels.transcriber, version: .tdtCtc110m, configuration: configuration)
@@ -281,31 +257,6 @@ final class SpeechEngine {
             state = .failed(error.localizedDescription)
             throw error
         }
-    }
-
-    nonisolated private static func removeDownloadedModels() {
-        var leftovers = [AppGroup.container.appending(path: "Models"), URL.applicationSupportDirectory.appending(path: "FluidAudio")]
-        if let bundle = Bundle.main.bundleIdentifier {
-            leftovers.append(URL.cachesDirectory.appending(path: bundle).appending(path: "com.apple.e5rt.e5bundlecache"))
-        }
-        for old in leftovers where FileManager.default.fileExists(atPath: old.path) {
-            guard !old.lastPathComponent.hasPrefix("com.apple.e5rt") || size(of: old) > 1_000_000_000 else { continue }
-            do {
-                try FileManager.default.removeItem(at: old)
-                Diagnostics.log("removed leftover \(old.lastPathComponent)")
-            } catch {
-                Diagnostics.log("leftover \(old.lastPathComponent) stays: \(Diagnostics.describe(error))")
-            }
-        }
-    }
-
-    nonisolated private static func size(of folder: URL) -> Int {
-        guard let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.totalFileAllocatedSizeKey]) else { return 0 }
-        var total = 0
-        for case let file as URL in files {
-            total += (try? file.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize) ?? 0
-        }
-        return total
     }
 
     @concurrent nonisolated private static func loadBoosting(_ terms: [String]) async -> VocabularyBoostingSession? {
@@ -337,16 +288,12 @@ final class SpeechEngine {
     }
 
     private static func recognize(_ audio: [Float], with manager: AsrManager, boosting: VocabularyBoostingSession?) async throws -> String {
-        let result = try await transcribe(audio, with: manager, reuse: BatchWindowReuseContext())
+        var state = TdtDecoderState.make(decoderLayers: await manager.decoderLayerCount)
+        let result = try await manager.transcribe(audio, decoderState: &state)
         guard let boosting,
               let boosted = await boosting.rescore(text: result.text, tokenTimings: result.tokenTimings ?? [], audioSamples: audio)
         else { return result.text }
         return boosted.text
-    }
-
-    private static func transcribe(_ audio: [Float], with manager: AsrManager, reuse: BatchWindowReuseContext) async throws -> ASRResult {
-        var state = TdtDecoderState.make(decoderLayers: await manager.decoderLayerCount)
-        return try await manager.transcribe(audio, decoderState: &state, reuse: reuse)
     }
 }
 

@@ -1,252 +1,296 @@
-import SwiftData
 import SwiftUI
 
 struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.modelContext) private var modelContext
     @AppStorage(Preferences.autoStart, store: Preferences.store) private var autoStart = true
-    @Query(sort: \Dictation.createdAt, order: .reverse) private var history: [Dictation]
-    @State private var showSettings = false
-    @State private var toast: String?
+    @State private var sheet: Sheet?
+    @State private var copied = false
+    @State private var showOriginal = false
     private let controller = DictationController.shared
 
+    enum Sheet: Identifiable {
+        case recents
+        case settings
+
+        var id: Self { self }
+    }
+
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    TranscriptCard(controller: controller) { copy($0) }
-                        .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
-                        .listRowBackground(Color.clear)
-                }
-                if !earlier.isEmpty {
-                    Section("Earlier") {
-                        ForEach(earlier) { item in
-                            HistoryRow(item: item)
-                                .contentShape(Rectangle())
-                                .onTapGesture { copy(item) }
-                        }
-                        .onDelete { offsets in
-                            for index in offsets { modelContext.delete(earlier[index]) }
-                        }
-                    }
-                }
+        VStack(spacing: 0) {
+            CallHeader(controller: controller, copied: copied)
+                .padding(.top, 36)
+            Transcript(controller: controller, showOriginal: $showOriginal) { copy($0) }
+                .padding(.bottom, 20)
+            CallControls(controller: controller, sheet: $sheet) {
+                if let current = controller.current { copy(current) }
             }
-            .listStyle(.insetGrouped)
-            .navigationTitle("Murmur")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Settings", systemImage: "gearshape") { showSettings = true }
-                }
+            .padding(.bottom, 20)
+        }
+        .padding(.horizontal, 28)
+        .background(CallBackground())
+        .preferredColorScheme(.dark)
+        .sensoryFeedback(.impact(weight: .medium), trigger: controller.isRecording)
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .recents: RecentsView { copy($0) }
+            case .settings: SettingsView()
             }
-            .safeAreaInset(edge: .bottom) {
-                RecordBar(controller: controller)
-            }
-            .overlay(alignment: .top) {
-                if let toast {
-                    Text(toast)
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(.thinMaterial, in: Capsule())
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                }
-            }
-            .sheet(isPresented: $showSettings) { SettingsView() }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             guard phase == .active, autoStart, !controller.isRecording, controller.phase != .finishing else { return }
             Task { await controller.start() }
         }
-    }
-
-    private var earlier: [Dictation] {
-        history.filter { $0 !== controller.current }
+        .onChange(of: controller.current?.id) { showOriginal = false }
     }
 
     private func copy(_ item: Dictation) {
         controller.copy(item)
-        withAnimation { toast = "Copied" }
+        copied = true
         Task {
             try? await Task.sleep(for: .seconds(1.2))
-            withAnimation { toast = nil }
+            copied = false
         }
     }
 }
 
-private struct TranscriptCard: View {
+private struct CallBackground: View {
+    var body: some View {
+        LinearGradient(
+            colors: [Color(white: 0.24), Color(white: 0.11), Color(white: 0.04)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .ignoresSafeArea()
+    }
+}
+
+private struct CallHeader: View {
     let controller: DictationController
-    let onCopy: (Dictation) -> Void
-    @State private var showOriginal = false
+    let copied: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(spacing: 6) {
+            Avatar(controller: controller)
+                .padding(.bottom, 12)
+            Text("Murmur")
+                .font(.system(size: 34, weight: .regular))
+                .foregroundStyle(.white)
             status
-            ModelBanner(state: controller.modelState)
-            transcript
                 .font(.title3)
-                .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
-                .textSelection(.enabled)
-                .animation(.easeOut(duration: 0.15), value: controller.liveText)
-            if let error = controller.errorMessage {
-                Text(error)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
-            }
+                .monospacedDigit()
+                .foregroundStyle(.white.opacity(0.6))
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .contentTransition(.opacity)
+                .animation(.smooth(duration: 0.2), value: controller.phase)
         }
-        .padding(18)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if let current = controller.current, !controller.isRecording { onCopy(current) }
-        }
-        .onChange(of: controller.current?.id) { showOriginal = false }
-    }
-
-    @ViewBuilder
-    private var transcript: some View {
-        if controller.isRecording || controller.phase == .finishing {
-            if controller.liveText.isEmpty {
-                Text("Listening…").foregroundStyle(.tertiary)
-            } else {
-                Text(controller.liveText)
-            }
-        } else if let current = controller.current {
-            Text(showOriginal ? current.raw : current.text)
-        } else {
-            Text("Tap the mic and talk. The text is on your clipboard the moment you stop.")
-                .foregroundStyle(.tertiary)
-        }
+        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder
     private var status: some View {
-        HStack(spacing: 8) {
+        if copied {
+            Text("Copied")
+        } else {
             switch controller.phase {
-            case .starting, .listening:
-                Chip(text: "Listening", systemImage: "waveform", tint: .red)
+            case .starting:
+                Text("Starting…")
+            case .listening:
+                Text(timerInterval: controller.startedAt...Date.distantFuture, countsDown: false)
             case .finishing:
-                Chip(text: "Finishing", systemImage: "ellipsis", tint: .orange)
+                Text("Finishing…")
             case .idle, .done:
-                if let current = controller.current {
-                    Chip(text: copiedLabel, systemImage: "doc.on.clipboard", tint: .green)
-                    if controller.polishing === current {
-                        Chip(text: "Polishing", systemImage: "sparkles", tint: .purple)
-                    } else if current.polished != nil {
-                        Button {
-                            showOriginal.toggle()
-                        } label: {
-                            Chip(text: showOriginal ? "Original" : "Polished", systemImage: "sparkles", tint: .purple)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+                idleStatus
             }
-            Spacer()
+        }
+    }
+
+    @ViewBuilder
+    private var idleStatus: some View {
+        if let error = controller.errorMessage {
+            Text(error).foregroundStyle(.red)
+        } else if case .failed(let reason) = controller.modelState {
+            Text("Speech model failed: \(reason)").foregroundStyle(.red)
+        } else if let current = controller.current {
+            if controller.polishing === current {
+                Text("Copied · polishing…")
+            } else if current.polished != nil {
+                Text("Polished and copied")
+            } else {
+                Text(copiedLabel)
+            }
+        } else {
+            Text("Ready")
         }
     }
 
     private var copiedLabel: String {
         guard let latency = controller.copyLatency else { return "Copied" }
-        let ms = Int(latency.components.attoseconds / 1_000_000_000_000_000) + Int(latency.components.seconds) * 1000
-        return "Copied in \(ms) ms"
+        return "Copied in \(Int(latency / .milliseconds(1))) ms"
     }
 }
 
-private struct ModelBanner: View {
-    let state: SpeechEngine.ModelState
-
-    var body: some View {
-        switch state {
-        case .failed(let reason):
-            Label("Speech model failed to load: \(reason)", systemImage: "exclamationmark.triangle")
-                .font(.footnote)
-                .foregroundStyle(.red)
-        case .idle, .loading, .ready:
-            EmptyView()
-        }
-    }
-}
-
-private struct Chip: View {
-    let text: String
-    let systemImage: String
-    let tint: Color
-
-    var body: some View {
-        Label(text, systemImage: systemImage)
-            .font(.caption.weight(.semibold))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .foregroundStyle(tint)
-            .background(tint.opacity(0.14), in: Capsule())
-    }
-}
-
-private struct HistoryRow: View {
-    let item: Dictation
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(item.text)
-                .lineLimit(3)
-            HStack(spacing: 6) {
-                Text(item.createdAt, format: .relative(presentation: .named))
-                if item.polished != nil {
-                    Image(systemName: "sparkles")
-                }
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-        }
-        .padding(.vertical, 2)
-    }
-}
-
-private struct RecordBar: View {
+private struct Avatar: View {
     let controller: DictationController
 
     var body: some View {
-        HStack {
-            Spacer()
-            Button {
-                Task { await controller.toggle() }
-            } label: {
-                ZStack {
-                    Circle()
-                        .fill(controller.isRecording ? Color.red.opacity(0.22) : Color.clear)
-                        .frame(width: 112, height: 112)
-                        .scaleEffect(controller.isRecording ? 0.8 + CGFloat(controller.level) * 0.35 : 0.8)
-                        .animation(.easeOut(duration: 0.08), value: controller.level)
-                    Circle()
-                        .fill(controller.isRecording ? Color.red : Color.accentColor)
-                        .frame(width: 80, height: 80)
-                        .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
-                    Image(systemName: controller.isRecording ? "stop.fill" : "mic.fill")
-                        .font(.system(size: 30, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
+        ZStack {
+            Circle()
+                .fill(.white.opacity(controller.isRecording ? 0.14 : 0))
+                .scaleEffect(1 + CGFloat(controller.level) * 0.45)
+                .animation(.easeOut(duration: 0.12), value: controller.level)
+            Circle()
+                .fill(LinearGradient(colors: [Color(white: 0.62), Color(white: 0.42)], startPoint: .top, endPoint: .bottom))
+                .padding(10)
+            Image(systemName: "waveform")
+                .font(.system(size: 40, weight: .medium))
+                .foregroundStyle(.white)
+                .symbolEffect(.variableColor.iterative, isActive: controller.phase == .listening)
+        }
+        .frame(width: 112, height: 112)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct Transcript: View {
+    let controller: DictationController
+    @Binding var showOriginal: Bool
+    let onCopy: (Dictation) -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ScrollView {
+                text
+                    .font(.title2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+                    .padding(.top, 36)
             }
-            .buttonStyle(.plain)
-            .disabled(controller.phase == .finishing)
-            .accessibilityLabel(controller.isRecording ? "Stop dictation" : "Start dictation")
-            .overlay(alignment: .trailing) {
-                if controller.isRecording {
-                    Button("Discard", systemImage: "xmark") {
+            .defaultScrollAnchor(.bottom)
+            .defaultScrollAnchor(.top, for: .alignment)
+            .scrollIndicators(.hidden)
+            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.08)], startPoint: .top, endPoint: .bottom))
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if let current = controller.current, !controller.isRecording { onCopy(current) }
+            }
+            if !controller.isRecording, controller.phase != .finishing, let current = controller.current, current.polished != nil {
+                Button(showOriginal ? "Show polished" : "Show original") { showOriginal.toggle() }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.8))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+            }
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    @ViewBuilder
+    private var text: some View {
+        if controller.isRecording || controller.phase == .finishing {
+            if controller.liveText.isEmpty {
+                Text("Listening…").foregroundStyle(.white.opacity(0.35))
+            } else {
+                Text(controller.liveText).foregroundStyle(.white)
+            }
+        } else if let current = controller.current {
+            Text(showOriginal ? current.raw : current.text).foregroundStyle(.white)
+        } else {
+            Text("Tap talk and speak. Your words are on the clipboard the moment you end.")
+                .foregroundStyle(.white.opacity(0.35))
+        }
+    }
+}
+
+private struct CallControls: View {
+    let controller: DictationController
+    @Binding var sheet: ContentView.Sheet?
+    let onCopy: () -> Void
+    @AppStorage(Preferences.polish, store: Preferences.store) private var polish = true
+
+    var body: some View {
+        GlassEffectContainer(spacing: 24) {
+            Grid(horizontalSpacing: 30, verticalSpacing: 22) {
+                GridRow {
+                    CallButton(title: "polish", systemImage: "sparkles", active: polish) { polish.toggle() }
+                    CallButton(title: "recents", systemImage: "clock") { sheet = .recents }
+                    CallButton(title: "settings", systemImage: "gearshape") { sheet = .settings }
+                }
+                GridRow {
+                    CallButton(title: "discard", systemImage: "xmark") {
                         Task { await controller.cancel() }
                     }
-                    .labelStyle(.iconOnly)
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, height: 44)
-                    .background(.thinMaterial, in: Circle())
-                    .offset(x: 72)
+                    .disabled(!controller.isRecording)
+                    MainCallButton(controller: controller)
+                    CallButton(title: "copy", systemImage: "doc.on.doc", action: onCopy)
+                        .disabled(controller.current == nil || controller.isRecording)
                 }
             }
-            Spacer()
         }
-        .padding(.top, 4)
-        .padding(.bottom, 8)
-        .background(.bar)
+    }
+}
+
+private struct CallButton: View {
+    let title: String
+    let systemImage: String
+    var active = false
+    let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 28, weight: .medium))
+                    .foregroundStyle(active ? .black : .white)
+                    .frame(width: 78, height: 78)
+                    .background(active ? .white : .clear, in: .circle)
+                    .glassEffect(.regular.interactive(), in: .circle)
+                Text(title)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.white)
+            }
+            .opacity(isEnabled ? 1 : 0.35)
+        }
+        .buttonStyle(.plain)
+        .animation(.smooth(duration: 0.15), value: active)
+        .accessibilityLabel(title.capitalized)
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+
+private struct MainCallButton: View {
+    let controller: DictationController
+
+    var body: some View {
+        Button {
+            Task { await controller.toggle() }
+        } label: {
+            VStack(spacing: 8) {
+                Image(systemName: controller.isRecording || controller.phase == .finishing ? "phone.down.fill" : "mic.fill")
+                    .font(.system(size: 32, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: 78, height: 78)
+                    .background(controller.isRecording || controller.phase == .finishing ? Color.red : Color.green, in: .circle)
+                Text(controller.isRecording ? "end" : "talk")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.white)
+            }
+        }
+        .buttonStyle(PressScale())
+        .disabled(controller.phase == .finishing)
+        .animation(.smooth(duration: 0.2), value: controller.isRecording)
+        .accessibilityLabel(controller.isRecording ? "End dictation" : "Start dictation")
+    }
+}
+
+private struct PressScale: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.92 : 1)
+            .brightness(configuration.isPressed ? -0.08 : 0)
+            .animation(.smooth(duration: 0.12), value: configuration.isPressed)
     }
 }

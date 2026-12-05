@@ -24,14 +24,15 @@ final class DictationController {
     private(set) var polishing: Dictation?
     private(set) var errorMessage: String?
     private(set) var copyLatency: Duration?
+    private(set) var startedAt = Date.now
 
     @ObservationIgnored var container: ModelContainer?
     @ObservationIgnored var makeSource: () -> AudioSource = { MicrophoneSource() }
     @ObservationIgnored private let engine = SpeechEngine()
     @ObservationIgnored private let polisher = Polisher()
     @ObservationIgnored private var updates: Task<Void, Never>?
-    @ObservationIgnored private var startedAt = Date.now
     @ObservationIgnored private var stopRequested = false
+    @ObservationIgnored private var committed: [String] = []
 
     var isRecording: Bool { phase == .starting || phase == .listening }
     var modelState: SpeechEngine.ModelState { engine.state }
@@ -57,6 +58,7 @@ final class DictationController {
         guard !isRecording, phase != .finishing else { return }
         phase = .starting
         stopRequested = false
+        committed = []
         liveText = ""
         errorMessage = nil
         current = nil
@@ -65,18 +67,21 @@ final class DictationController {
             if AVAudioApplication.shared.recordPermission == .undetermined {
                 _ = await AVAudioApplication.requestRecordPermission()
             }
-            let stream = try await MicRelease.start(releasing: .drawer, while: { phase == .starting }) {
-                try engine.start(source: makeSource(), vocabulary: Preferences.terms) { [weak self] level in
+            let passes = try await MicRelease.start(releasing: .drawer, while: { phase == .starting }) {
+                try await engine.startPhrases(source: makeSource(), vocabulary: Preferences.terms, refreshSamples: 12_000, shortestPhrase: 0, boostsPartials: false) { [weak self] level in
                     Task { @MainActor in self?.level = level }
                 }
             }
             phase = .listening
+            Diagnostics.log("listening \(Int(Date.now.timeIntervalSince(startedAt) * 1000)) ms after start")
             updates = Task { [weak self] in
-                for await update in stream {
-                    self?.show(update)
+                for await pass in passes {
+                    self?.show(pass)
                 }
             }
             if stopRequested { await stop() }
+        } catch is CancellationError {
+            return
         } catch {
             fail(error)
         }
@@ -89,17 +94,13 @@ final class DictationController {
             return
         }
         phase = .finishing
+        level = 0
         let stoppedAt = ContinuousClock.now
         let seconds = Date.now.timeIntervalSince(startedAt)
-        let raw: String
-        do {
-            raw = try await engine.stop()
-        } catch {
-            fail(error)
-            return
-        }
-        updates?.cancel()
-        level = 0
+        await engine.finishLive()
+        await updates?.value
+        updates = nil
+        let raw = committed.joined(separator: " ")
         liveText = raw
         guard !raw.isEmpty else {
             phase = .idle
@@ -107,7 +108,9 @@ final class DictationController {
         }
         UIPasteboard.general.string = raw
         var pasteboardChange = UIPasteboard.general.changeCount
-        copyLatency = ContinuousClock.now - stoppedAt
+        let latency = ContinuousClock.now - stoppedAt
+        copyLatency = latency
+        Diagnostics.log("copied \(Int(seconds)) s of speech \(Int(latency / .milliseconds(1))) ms after stop")
         let dictation = Dictation(raw: raw, seconds: seconds)
         container?.mainContext.insert(dictation)
         try? container?.mainContext.save()
@@ -132,6 +135,7 @@ final class DictationController {
     func cancel() async {
         guard isRecording else { return }
         updates?.cancel()
+        updates = nil
         engine.cancel()
         level = 0
         liveText = ""
@@ -142,9 +146,11 @@ final class DictationController {
         UIPasteboard.general.string = dictation.text
     }
 
-    private func show(_ preview: String) {
-        guard phase == .listening else { return }
-        liveText = preview
+    private func show(_ pass: SpeechEngine.Pass) {
+        let text = pass.text.trimmingCharacters(in: .whitespaces)
+        let phrases = text.isEmpty ? committed : committed + [text]
+        if pass.final { committed = phrases }
+        liveText = phrases.joined(separator: " ")
     }
 
     private func fail(_ error: Error) {

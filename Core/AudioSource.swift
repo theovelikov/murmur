@@ -1,11 +1,12 @@
 import AVFoundation
+import Synchronization
 
 typealias BufferSink = @Sendable (AVAudioPCMBuffer) -> Void
 typealias LevelSink = @Sendable (Float) -> Void
 
 @MainActor
 protocol AudioSource: AnyObject {
-    func start(format: AVAudioFormat, onBuffer: @escaping BufferSink, onLevel: @escaping LevelSink) throws
+    func start(format: AVAudioFormat, onBuffer: @escaping BufferSink, onLevel: @escaping LevelSink) async throws
     func stop()
 }
 
@@ -64,24 +65,58 @@ final class BufferConverter: @unchecked Sendable {
 
 @MainActor
 final class MicrophoneSource: AudioSource {
-    private let engine = AVAudioEngine()
+    private let microphone = Microphone()
 
-    func start(format: AVAudioFormat, onBuffer: @escaping BufferSink, onLevel: @escaping LevelSink) throws {
+    func start(format: AVAudioFormat, onBuffer: @escaping BufferSink, onLevel: @escaping LevelSink) async throws {
         guard AVAudioApplication.shared.recordPermission != .denied else { throw AudioSourceError.microphoneDenied }
+        try await microphone.start(format: format, onBuffer: onBuffer, onLevel: LevelMeter(onLevel).sink)
+    }
+
+    func stop() {
+        microphone.stop()
+    }
+}
+
+final class Microphone: @unchecked Sendable {
+    private let engine = AVAudioEngine()
+    private static let queue = DispatchQueue(label: "com.theovelikov.murmur.microphone", qos: .userInitiated)
+
+    func start(format: AVAudioFormat, onBuffer: @escaping BufferSink, onLevel: @escaping LevelSink) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            Self.queue.async {
+                continuation.resume(with: Result { try self.run(format: format, onBuffer: onBuffer, onLevel: onLevel) })
+            }
+        }
+    }
+
+    func stop() {
+        Self.queue.async { self.halt() }
+    }
+
+    private func run(format: AVAudioFormat, onBuffer: @escaping BufferSink, onLevel: @escaping LevelSink) throws {
         try Self.activateSession()
         let input = engine.inputNode
         let inputFormat = input.outputFormat(forBus: 0)
         let converter = try BufferConverter(from: inputFormat, to: format)
-        input.installTap(onBus: 0, bufferSize: 1024, format: inputFormat, block: Self.tap(converter, onBuffer, onLevel))
+        input.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { buffer, _ in
+            onLevel(BufferConverter.level(of: buffer))
+            if let converted = converter.convert(buffer) { onBuffer(converted) }
+        }
         engine.prepare()
         do {
             try engine.start()
         } catch {
             Diagnostics.log("engine start failed: \(Diagnostics.describe(error))")
-            stop()
+            halt()
             throw error
         }
         Diagnostics.log("microphone running at \(inputFormat.sampleRate) Hz")
+    }
+
+    private func halt() {
+        engine.stop()
+        engine.inputNode.removeTap(onBus: 0)
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     private static func activateSession() throws {
@@ -94,18 +129,28 @@ final class MicrophoneSource: AudioSource {
             throw error
         }
     }
+}
 
-    func stop() {
-        engine.stop()
-        engine.inputNode.removeTap(onBus: 0)
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+final class LevelMeter: Sendable {
+    private let state = Mutex((peak: Float(0), since: ContinuousClock.now))
+    private let forward: LevelSink
+
+    init(_ forward: @escaping LevelSink) {
+        self.forward = forward
     }
 
-    private nonisolated static func tap(_ converter: BufferConverter, _ onBuffer: @escaping BufferSink, _ onLevel: @escaping LevelSink) -> AVAudioNodeTapBlock {
-        { buffer, _ in
-            onLevel(BufferConverter.level(of: buffer))
-            if let converted = converter.convert(buffer) { onBuffer(converted) }
+    var sink: LevelSink {
+        { [self] level in record(level) }
+    }
+
+    private func record(_ level: Float) {
+        let due: Float? = state.withLock { meter in
+            meter.peak = max(meter.peak, level)
+            guard ContinuousClock.now - meter.since >= .milliseconds(60) else { return nil }
+            defer { meter = (0, .now) }
+            return meter.peak
         }
+        if let due { forward(due) }
     }
 }
 

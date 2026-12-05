@@ -21,14 +21,16 @@ enum MicRelease {
         }, holder.notification, nil, .deliverImmediately)
     }
 
-    @MainActor static func start<T>(releasing other: Holder, while keepTrying: () -> Bool = { true }, _ attempt: () throws -> T) async throws -> T {
+    @MainActor static func start<T>(releasing other: Holder, while keepTrying: () -> Bool = { true }, _ attempt: () async throws -> T) async throws -> T {
         let deadline = ContinuousClock.now + .seconds(3)
         while true {
             guard keepTrying() else { throw CancellationError() }
             do {
-                return try attempt()
+                return try await attempt()
             } catch AudioSourceError.microphoneDenied {
                 throw AudioSourceError.microphoneDenied
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
                 guard ContinuousClock.now < deadline, keepTrying() else {
                     Diagnostics.log("microphone start gave up: \(Diagnostics.describe(error))")

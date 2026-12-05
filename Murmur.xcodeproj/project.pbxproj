@@ -67,6 +67,7 @@
 		E75AFB4769909E3D6549093D /* Dictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CB597CE146357315E2CB619 /* Dictation.swift */; };
 		E8F26BDCC61F5F53A77C2AF8 /* CleanupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4B4B199C63F933F3EE1F800 /* CleanupTests.swift */; };
 		EDA22FC2168901FEC0A3F2EA /* Polisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = A85414B0AD22F7BE4C45F892 /* Polisher.swift */; };
+		F1E33296EBAF6D933C7EE136 /* RecentsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A098965AC2E7A7AA0E823BD8 /* RecentsView.swift */; };
 		FA8B947CC2B93D49BB2737E6 /* SpeechEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 631965BAA43FDF17E85D7F57 /* SpeechEngine.swift */; };
 		FB79BF8B5E926DC5BA4F1AE6 /* BundledModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7338D7F09A0302FF5D0CA280 /* BundledModels.swift */; };
 		FEB3E815A97ECC9B6114A9B0 /* Cleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29652CC6C049505AC41FCCE /* Cleanup.swift */; };
@@ -184,6 +185,7 @@
 		9AD66B999A737B16A6EB58D7 /* DrawerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrawerTests.swift; sourceTree = "<group>"; };
 		9BDF254D90B64A47D1DA0D1B /* Diagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diagnostics.swift; sourceTree = "<group>"; };
 		9CB597CE146357315E2CB619 /* Dictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dictation.swift; sourceTree = "<group>"; };
+		A098965AC2E7A7AA0E823BD8 /* RecentsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentsView.swift; sourceTree = "<group>"; };
 		A3D817207AECE1EFD3D50752 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		A531C4839AD8563DE42355DA /* MicRelease.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MicRelease.swift; sourceTree = "<group>"; };
 		A740A738195AD653AE07E549 /* DictationRemote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationRemote.swift; sourceTree = "<group>"; };
@@ -331,6 +333,7 @@
 				3B43457BC7F6109B363B070B /* Info.plist */,
 				E89993998436C3D0FC249179 /* Murmur.entitlements */,
 				E0ECA7A49FA6CC38D2A7F639 /* MurmurApp.swift */,
+				A098965AC2E7A7AA0E823BD8 /* RecentsView.swift */,
 				31985D17A48C0DE2D931F5F7 /* SettingsView.swift */,
 			);
 			path = App;
@@ -669,6 +672,7 @@
 				65188A3884248B8E693D4C07 /* MurmurApp.swift in Sources */,
 				BA33C49EEFB7D9E4C636A5B2 /* Polisher.swift in Sources */,
 				B5DCC483B2B5CA7364B4FC00 /* Preferences.swift in Sources */,
+				F1E33296EBAF6D933C7EE136 /* RecentsView.swift in Sources */,
 				2EC29F4D0E4F3E9A577F1DFE /* SettingsView.swift in Sources */,
 				2D09154E5B34B70A86A29361 /* SpeechEngine.swift in Sources */,
 			);

@@ -107,7 +107,7 @@ final class LiveDictation {
 
     private func listenWithRetries() async -> AsyncStream<String>? {
         do {
-            let chunks = try await MicRelease.start(releasing: .app, while: { phase == .listening }) { try listen() }
+            let chunks = try await MicRelease.start(releasing: .app, while: { phase == .listening }) { try await listen() }
             Diagnostics.log("listening")
             return chunks
         } catch {
@@ -116,8 +116,8 @@ final class LiveDictation {
         }
     }
 
-    private func listen() throws -> AsyncStream<String> {
-        try engine.startLive(source: source(), vocabulary: Preferences.terms) { [weak self] level in
+    private func listen() async throws -> AsyncStream<String> {
+        try await engine.startLive(source: source(), vocabulary: Preferences.terms) { [weak self] level in
             Task { @MainActor in self?.level = level }
         }
     }

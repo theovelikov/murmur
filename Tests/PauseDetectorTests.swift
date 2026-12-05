@@ -43,6 +43,14 @@ struct PauseDetectorTests {
         let samples = Self.buffer([(3.0, 0.001)])
         var detector = PauseDetector()
         #expect(detector.nextCut(in: samples, after: 0) == nil)
+        #expect(detector.lastSpeech == 0)
+    }
+
+    @Test func remembersWhereSpeechLastSounded() {
+        let samples = Self.buffer([(0.3, 0.001), (1.0, 0.1), (0.4, 0.001)])
+        var detector = PauseDetector()
+        _ = detector.nextCut(in: samples, after: 0)
+        #expect(detector.lastSpeech == 16_000 * 13 / 10)
     }
 }
 
