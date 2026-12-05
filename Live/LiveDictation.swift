@@ -85,6 +85,7 @@ final class LiveDictation {
     func stop() async {
         if phase == .starting {
             cancel()
+            if errorMessage == nil { errorMessage = "The mic wasn't ready yet. Tap to try again." }
             return
         }
         guard phase == .listening else { return }

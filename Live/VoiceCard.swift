@@ -18,9 +18,7 @@ struct VoiceCard: View {
             VoiceWave(phase: dictation.phase, level: dictation.level, palette: palette)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.horizontal, 20)
-            Text(caption)
-                .font(.footnote)
-                .foregroundStyle(palette.muted)
+            captionView
                 .frame(height: 30)
         }
         .background(palette.surface, in: .rect(cornerRadius: 16))
@@ -45,6 +43,18 @@ struct VoiceCard: View {
         case .idle: return "Start dictation"
         case .starting, .listening: return "Finish dictation"
         case .finishing: return "Finishing dictation"
+        }
+    }
+
+    @ViewBuilder private var captionView: some View {
+        if dictation.phase == .idle, canListen {
+            Label(caption, systemImage: "mic.fill")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(palette.accent)
+        } else {
+            Text(caption)
+                .font(.footnote)
+                .foregroundStyle(palette.muted)
         }
     }
 

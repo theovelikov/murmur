@@ -71,7 +71,10 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillDisappear(animated)
         heartbeat?.cancel()
         guard Self.current === self else { return }
-        Task { await Self.dictation.stop() }
+        Task {
+            await Self.dictation.stop()
+            Self.microphone.coolDown()
+        }
     }
 
     override func didReceiveMemoryWarning() {

@@ -16,6 +16,7 @@ final class WebAudioSource: NSObject, AudioSource {
     private var onLevel: LevelSink?
     private var samplesReceived = 0
     private var captured = Data()
+    private var processed = false
 
     private static let origin = URL(string: "https://murmur-keyboard.invalid/")
 
@@ -40,6 +41,11 @@ final class WebAudioSource: NSObject, AudioSource {
         guard !loaded else { return }
         loaded = true
         webView.loadHTMLString(Self.page, baseURL: Self.origin)
+    }
+
+    func coolDown() {
+        guard !capturing else { return }
+        webView.evaluateJavaScript("warm?.cleanup(); 0")
     }
 
     func start(format: AVAudioFormat, onBuffer: @escaping BufferSink, onLevel: @escaping LevelSink) async throws {
@@ -79,21 +85,24 @@ final class WebAudioSource: NSObject, AudioSource {
         guard !capturing else { return }
         Diagnostics.log("web capture stopped after \(Double(samplesReceived) / 16_000) s of audio")
         end()
-        Self.keep(captured)
+        Self.keep(captured, processed: processed)
     }
 
-    private static func keep(_ pcm: Data) {
-        let folder = URL.documentsDirectory.appending(path: "recordings")
+    private static func keep(_ pcm: Data, processed: Bool) {
+        var folder = URL.documentsDirectory.appending(path: "recordings")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? folder.setResourceValues(values)
         var wav = Data("RIFF".utf8)
         let little = { (value: UInt32) in withUnsafeBytes(of: value.littleEndian) { Data($0) } }
         wav += little(UInt32(36 + pcm.count))
         wav += Data("WAVEfmt ".utf8) + little(16) + little(0x0001_0001) + little(16_000) + little(32_000) + little(0x0010_0002)
         wav += Data("data".utf8) + little(UInt32(pcm.count)) + pcm
-        let name = Date.now.formatted(.iso8601.time(includingFractionalSeconds: false).timeSeparator(.omitted))
-        try? wav.write(to: folder.appending(path: "\(name).wav"))
+        let name = Date.now.formatted(.iso8601.timeSeparator(.omitted).dateSeparator(.omitted))
+        try? wav.write(to: folder.appending(path: "\(name)-\(processed ? "processed" : "raw").wav"))
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        for old in files.sorted { $0.lastPathComponent > $1.lastPathComponent }.dropFirst(6) {
+        for old in files.sorted { $0.lastPathComponent > $1.lastPathComponent }.dropFirst(12) {
             try? FileManager.default.removeItem(at: old)
         }
     }
@@ -136,7 +145,9 @@ final class WebAudioSource: NSObject, AudioSource {
             ready = true
             if capturing { begin() }
         case "started":
-            Diagnostics.log("web capture started at \(message["sampleRate"] as? NSNumber ?? 0) Hz\(message["warm"] == nil ? "" : ", mic already warm")")
+            processed = message["processed"] as? Bool ?? false
+            let opened = (message["openedMs"] as? NSNumber).map { ", mic opened in \($0) ms" } ?? ""
+            Diagnostics.log("web capture started at \(message["sampleRate"] as? NSNumber ?? 0) Hz, voice processing \(processed ? "on" : "off")\(message["warm"] == nil ? "" : ", mic already warm")\(opened)")
             settleStart()
         case "audio":
             guard onBuffer != nil, let base64 = message["data"] as? String, let data = Data(base64Encoded: base64),
@@ -183,6 +194,7 @@ final class WebAudioSource: NSObject, AudioSource {
     const prerollChunks = 15;
     const warmMs = 10000;
     let warm = null;
+    let opens = 0;
     let recording = false;
     window.stopCapture = () => {
       recording = false;
@@ -194,15 +206,18 @@ final class WebAudioSource: NSObject, AudioSource {
       if (warm) {
         clearTimeout(warm.closeTimer);
         lastHeartbeat = performance.now();
-        for (const chunk of warm.preroll.splice(0)) post({ type: 'audio', data: encode(chunk) });
         recording = true;
-        post({ type: 'started', sampleRate: warm.sampleRate, warm: true });
+        if (!warm.sampleRate) return;
+        for (const chunk of warm.preroll.splice(0)) post({ type: 'audio', data: encode(chunk) });
+        post({ type: 'started', sampleRate: warm.sampleRate, processed: warm.processed, warm: true });
         return;
       }
+      const opening = performance.now();
       let stopping = false, stream, context, source, processor, sink, watchdog;
       const audioSession = navigator.audioSession;
       const previousType = audioSession?.type ?? 'auto';
-      const session = { preroll: [], closeTimer: null, sampleRate: 0 };
+      const processed = opens++ % 2 === 1;
+      const session = { preroll: [], closeTimer: null, sampleRate: 0, processed };
       const cleanup = () => {
         if (stopping) return;
         stopping = true;
@@ -224,7 +239,7 @@ final class WebAudioSource: NSObject, AudioSource {
       try {
         try { if (audioSession) audioSession.type = 'play-and-record'; } catch (_) {}
         stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+          audio: { echoCancellation: processed, noiseSuppression: processed, autoGainControl: processed },
         });
         if (stopping) { stream.getTracks().forEach(track => track.stop()); return; }
         stream.getAudioTracks()[0].onended = () => interrupted('track-ended');
@@ -265,11 +280,13 @@ final class WebAudioSource: NSObject, AudioSource {
             if (session.preroll.length > prerollChunks) session.preroll.shift();
           }
         };
+        const openedMs = Math.round(performance.now() - opening);
         if (!recording) {
+          clearTimeout(session.closeTimer);
           session.closeTimer = setTimeout(cleanup, warmMs);
           return;
         }
-        post({ type: 'started', sampleRate: context.sampleRate });
+        post({ type: 'started', sampleRate: context.sampleRate, processed, openedMs });
       } catch (error) {
         if (stopping) return;
         const wasRecording = recording;
