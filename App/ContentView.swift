@@ -218,7 +218,7 @@ private struct Transcript: View {
     private var text: some View {
         if controller.isRecording || controller.phase == .finishing {
             if controller.liveText.isEmpty {
-                Text(controller.phase == .finishing ? "" : "Listening…").foregroundStyle(.white.opacity(0.35))
+                Text(controller.phase == .listening ? "Listening…" : "").foregroundStyle(.white.opacity(0.35))
             } else {
                 Text(controller.liveText).foregroundStyle(.white)
             }

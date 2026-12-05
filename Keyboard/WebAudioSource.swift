@@ -63,14 +63,20 @@ final class WebAudioSource: NSObject, AudioSource {
     func stop() {
         guard capturing else { return }
         settleStart(throwing: CancellationError())
+        webView.evaluateJavaScript("stopCapture(); 0")
+        end()
+    }
+
+    func finish() async {
+        guard capturing else { return }
+        settleStart(throwing: CancellationError())
         heartbeat?.invalidate()
         heartbeat = nil
         capturing = false
-        webView.evaluateJavaScript("stopCapture(); 0") { [weak self] _, _ in
-            guard let self, !capturing else { return }
-            Diagnostics.log("web capture stopped after \(Double(samplesReceived) / 16_000) s of audio")
-            end()
-        }
+        _ = try? await webView.evaluateJavaScript("stopCapture(); 0")
+        guard !capturing else { return }
+        Diagnostics.log("web capture stopped after \(Double(samplesReceived) / 16_000) s of audio")
+        end()
     }
 
     private func begin() {

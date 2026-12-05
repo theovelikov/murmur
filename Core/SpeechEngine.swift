@@ -208,7 +208,7 @@ final class SpeechEngine {
     func finishLive() async {
         guard let recording else { return }
         self.recording = nil
-        recording.source.stop()
+        await recording.source.finish()
         recording.finished = true
         await recording.live?.value
     }

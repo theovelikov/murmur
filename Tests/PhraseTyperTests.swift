@@ -6,17 +6,16 @@ final class FakeField: TypingTarget {
     var text: String
     var deletes = 0
     var shows: Int?
-    var selected = ""
+    var selection = ""
 
     init(_ text: String = "") {
         self.text = text
     }
 
     var textBefore: String { shows.map { String(text.suffix($0)) } ?? text }
-    var hasSelection: Bool { !selected.isEmpty }
 
     func type(_ typed: String) {
-        selected = ""
+        selection = ""
         text += typed
     }
 
@@ -162,11 +161,44 @@ struct PhraseTyperTests {
 
     @Test func dictatingOverASelectionReplacesIt() {
         let field = FakeField("Hi ")
-        field.selected = "old text"
+        field.selection = "old text"
         var typer = PhraseTyper()
         typer.show("new words", final: true, in: field)
         #expect(field.text == "Hi new words")
-        #expect(!field.hasSelection)
+        #expect(field.selection.isEmpty)
+    }
+
+    @Test func cancelAfterReplacingASelectionPutsItBack() {
+        let field = FakeField("Hi ")
+        field.selection = "old text"
+        var typer = PhraseTyper()
+        typer.startRecording()
+        typer.show("new words", final: true, in: field)
+        typer.discardRecording(in: field)
+        #expect(field.text == "Hi old text")
+    }
+
+    @Test func anEmptyFinalAfterReplacingASelectionPutsItBack() {
+        let field = FakeField("Hi ")
+        field.selection = "old"
+        var typer = PhraseTyper()
+        typer.startRecording()
+        typer.show("new words", final: false, in: field)
+        typer.show("new words", final: false, in: field)
+        #expect(field.text == "Hi new words")
+        typer.show("", final: true, in: field)
+        #expect(field.text == "Hi old")
+    }
+
+    @Test func aSelectionMadeMidRecordingIsLeftAlone() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.startRecording()
+        typer.show("first part", final: true, in: field)
+        field.selection = "part"
+        typer.show("second", final: true, in: field)
+        #expect(field.text == "First part")
+        #expect(field.selection == "part")
     }
 
     @Test func anEarlyCorrectionStillLetsLaterWordsType() {
@@ -206,7 +238,7 @@ struct PhraseTyperTests {
         var typer = PhraseTyper()
         typer.startRecording()
         typer.show("more words", final: true, in: field)
-        field.selected = "words"
+        field.selection = "words"
         typer.discardRecording(in: field)
         #expect(field.text == "Draft more words")
     }

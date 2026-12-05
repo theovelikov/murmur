@@ -3,7 +3,7 @@ import SwiftUI
 private struct InstructionLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         Label {
-            configuration.title
+            configuration.title.foregroundStyle(.secondary)
         } icon: {
             configuration.icon.foregroundStyle(.secondary)
         }

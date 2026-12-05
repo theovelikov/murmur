@@ -107,7 +107,7 @@ private struct ProxyTarget: TypingTarget {
     let proxy: UITextDocumentProxy
 
     var textBefore: String { proxy.documentContextBeforeInput ?? "" }
-    var hasSelection: Bool { !(proxy.selectedText ?? "").isEmpty }
+    var selection: String { proxy.selectedText ?? "" }
 
     func type(_ text: String) {
         proxy.insertText(text)

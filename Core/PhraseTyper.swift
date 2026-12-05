@@ -3,7 +3,7 @@ import Foundation
 @MainActor
 protocol TypingTarget {
     var textBefore: String { get }
-    var hasSelection: Bool { get }
+    var selection: String { get }
     func type(_ text: String)
     func deleteBackward()
 }
@@ -18,6 +18,8 @@ struct PhraseTyper {
     private var guess: [Substring] = []
     private var settled: [Substring] = []
     private var flushed: [Substring]?
+    private var replaced = ""
+    private var mayReplace = true
 
     mutating func show(_ text: String, final: Bool, in target: TypingTarget) {
         defer { if final { finishPhrase() } }
@@ -44,6 +46,10 @@ struct PhraseTyper {
         if final, detached, let flushed {
             writeRest(of: words, after: flushed, in: target)
         }
+        if final, typed.isEmpty, earlier.isEmpty, !replaced.isEmpty {
+            target.type(replaced)
+            replaced = ""
+        }
     }
 
     mutating func flush(in target: TypingTarget, typingGuess: Bool) {
@@ -57,6 +63,8 @@ struct PhraseTyper {
 
     mutating func startRecording() {
         earlier = ""
+        replaced = ""
+        mayReplace = true
         reset()
     }
 
@@ -64,8 +72,9 @@ struct PhraseTyper {
         let mine = earlier + (detached ? "" : typed)
         let before = target.textBefore
         let visible = min(before.count, mine.count)
-        if visible > 0, !target.hasSelection, before.suffix(visible) == mine.suffix(visible) {
+        if visible > 0, target.selection.isEmpty, before.suffix(visible) == mine.suffix(visible) {
             for _ in mine { target.deleteBackward() }
+            if !replaced.isEmpty { target.type(replaced) }
         }
         startRecording()
     }
@@ -78,10 +87,15 @@ struct PhraseTyper {
         let wanted = text.isEmpty ? "" : lead + (capitalize && !Self.keepsCase(text) ? text.prefix(1).uppercased() + text.dropFirst() : text)
         let kept = zip(typed, wanted).prefix { $0 == $1 }.count
         let stale = typed.count - kept
-        guard typed.isEmpty || !target.hasSelection && target.textBefore.hasSuffix(typed.suffix(max(stale, 8))) else {
+        guard typed.isEmpty && mayReplace || target.selection.isEmpty && target.textBefore.hasSuffix(typed.suffix(max(stale, 8))) else {
             detached = true
             flushed = flushed ?? typed.split(separator: " ")
+            replaced = ""
             return
+        }
+        if typed.isEmpty {
+            replaced = target.selection
+            mayReplace = false
         }
         for _ in 0..<stale { target.deleteBackward() }
         let fresh = String(wanted.dropFirst(kept))

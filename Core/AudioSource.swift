@@ -8,6 +8,7 @@ typealias LevelSink = @Sendable (Float) -> Void
 protocol AudioSource: AnyObject {
     func start(format: AVAudioFormat, onBuffer: @escaping BufferSink, onLevel: @escaping LevelSink) async throws
     func stop()
+    func finish() async
 }
 
 enum AudioSourceError: LocalizedError {
@@ -75,6 +76,10 @@ final class MicrophoneSource: AudioSource {
     func stop() {
         microphone.stop()
     }
+
+    func finish() async {
+        await microphone.finish()
+    }
 }
 
 final class Microphone: @unchecked Sendable {
@@ -91,6 +96,15 @@ final class Microphone: @unchecked Sendable {
 
     func stop() {
         Self.queue.async { self.halt() }
+    }
+
+    func finish() async {
+        await withCheckedContinuation { continuation in
+            Self.queue.async {
+                self.halt()
+                continuation.resume()
+            }
+        }
     }
 
     private func run(format: AVAudioFormat, onBuffer: @escaping BufferSink, onLevel: @escaping LevelSink) throws {
@@ -183,5 +197,9 @@ final class FileSource: AudioSource {
 
     func stop() {
         feeder?.cancel()
+    }
+
+    func finish() async {
+        stop()
     }
 }
