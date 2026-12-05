@@ -146,7 +146,10 @@ final class Microphone: @unchecked Sendable {
 }
 
 struct LoudnessScale {
-    private var floor: Float = -70
+    private static let micFadeIn = 1_600
+    private static let remembered = 94
+    private var seen = 0
+    private var recent: [Float] = []
     private var peak: Float = -40
 
     mutating func level(of buffer: AVAudioPCMBuffer) -> Float {
@@ -154,7 +157,11 @@ struct LoudnessScale {
         var sum: Float = 0
         for i in 0..<Int(buffer.frameLength) { sum += samples[i] * samples[i] }
         let decibels = 20 * log10(max((sum / Float(buffer.frameLength)).squareRoot(), 1e-6))
-        floor = decibels < floor ? decibels : floor + 0.05
+        seen += Int(buffer.frameLength)
+        guard seen > Self.micFadeIn, decibels > -90 else { return 0 }
+        recent.append(decibels)
+        if recent.count > Self.remembered { recent.removeFirst() }
+        let floor = recent.sorted()[recent.count / 10]
         peak = max(decibels, peak - 0.1, floor + 24)
         return min(1, max(0, (decibels - floor - 4) / (peak - floor - 4)))
     }

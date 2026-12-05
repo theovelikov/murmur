@@ -80,6 +80,21 @@ struct PauseDetectorTests {
         #expect(speech && reply && !background)
     }
 
+    @Test func dotsStayStillWhenTheMicOpensOnSilenceInALouderRoom() {
+        var loudness = LoudnessScale()
+        let room = Self.buffer([(2.0, 0.0015)])
+        let chunk = { (samples: SampleBuffer?, offset: Int) -> AVAudioPCMBuffer in
+            let pcm = AVAudioPCMBuffer(pcmFormat: SpeechEngine.format, frameCapacity: 341)!
+            pcm.frameLength = 341
+            for index in 0..<341 { pcm.floatChannelData![0][index] = samples?.slice(offset + index..<offset + index + 1)[0] ?? 0 }
+            return pcm
+        }
+        let opening = (0..<3).map { _ in loudness.level(of: chunk(nil, 0)) }
+        let quiet = stride(from: 0, to: 32_000 - 341, by: 341).map { loudness.level(of: chunk(room, $0)) }
+        #expect(opening.allSatisfy { $0 == 0 })
+        #expect(quiet.allSatisfy { $0 < 0.1 })
+    }
+
     @Test func remembersWhereSpeechLastSounded() {
         let samples = Self.buffer([(0.3, 0.001), (1.0, 0.1), (0.4, 0.001)])
         var detector = PauseDetector()
