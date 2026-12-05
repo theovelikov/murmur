@@ -93,7 +93,7 @@ struct PhraseTyper {
             replaced = ""
             return
         }
-        if typed.isEmpty {
+        if typed.isEmpty, mayReplace {
             replaced = target.selection
             mayReplace = false
         }

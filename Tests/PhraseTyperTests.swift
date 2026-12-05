@@ -178,6 +178,18 @@ struct PhraseTyperTests {
         #expect(field.text == "Hi old text")
     }
 
+    @Test func cancelAfterSeveralPhrasesOverASelectionPutsItBack() {
+        let field = FakeField("Hi ")
+        field.selection = "old text"
+        var typer = PhraseTyper()
+        typer.startRecording()
+        typer.show("new words", final: true, in: field)
+        typer.show("and more", final: true, in: field)
+        #expect(field.text == "Hi new words and more")
+        typer.discardRecording(in: field)
+        #expect(field.text == "Hi old text")
+    }
+
     @Test func anEmptyFinalAfterReplacingASelectionPutsItBack() {
         let field = FakeField("Hi ")
         field.selection = "old"
