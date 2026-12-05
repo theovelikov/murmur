@@ -46,6 +46,28 @@ struct PauseDetectorTests {
         #expect(detector.lastSpeech == 0)
     }
 
+    @Test func hearsQuietSpeechFromARawMic() {
+        let samples = Self.buffer([(0.5, 0.0006), (1.0, 0.004), (0.8, 0.0006)])
+        var detector = PauseDetector()
+        #expect(detector.nextCut(in: samples, after: 0) == 16_000 * 21 / 10)
+        #expect(detector.lastSpeech == 16_000 * 15 / 10)
+    }
+
+    @Test func dotsMoveForQuietSpeechButNotForTheRoom() {
+        var loudness = LoudnessScale()
+        let room = Self.buffer([(1.0, 0.0006)])
+        let speech = Self.buffer([(0.1, 0.004)])
+        let chunk = { (samples: SampleBuffer, offset: Int) -> AVAudioPCMBuffer in
+            let pcm = AVAudioPCMBuffer(pcmFormat: SpeechEngine.format, frameCapacity: 320)!
+            pcm.frameLength = 320
+            for (index, value) in samples.slice(offset..<offset + 320).enumerated() { pcm.floatChannelData![0][index] = value }
+            return pcm
+        }
+        let quiet = stride(from: 0, to: 16_000 - 320, by: 320).map { loudness.level(of: chunk(room, $0)) }
+        #expect(quiet.suffix(10).allSatisfy { $0 < 0.1 })
+        #expect(loudness.level(of: chunk(speech, 0)) > 0.5)
+    }
+
     @Test func remembersWhereSpeechLastSounded() {
         let samples = Self.buffer([(0.3, 0.001), (1.0, 0.1), (0.4, 0.001)])
         var detector = PauseDetector()

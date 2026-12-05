@@ -83,8 +83,14 @@ struct PhraseTyper {
         if typed.isEmpty {
             guard !text.isEmpty else { return }
             begin(after: target.textBefore)
+            if earlier.hasSuffix("."), text.first?.isLowercase == true, target.selection.isEmpty, target.textBefore.hasSuffix(earlier.suffix(8)) {
+                target.deleteBackward()
+                earlier.removeLast()
+                capitalize = false
+            }
         }
-        let wanted = text.isEmpty ? "" : lead + (capitalize && !Self.keepsCase(text) ? text.prefix(1).uppercased() + text.dropFirst() : text)
+        let cased = capitalize ? (Self.keepsCase(text) ? text : text.prefix(1).uppercased() + text.dropFirst()) : SpokenText.continuing(text)
+        let wanted = text.isEmpty ? "" : lead + cased
         let kept = zip(typed, wanted).prefix { $0 == $1 }.count
         let stale = typed.count - kept
         guard typed.isEmpty && mayReplace || target.selection.isEmpty && target.textBefore.hasSuffix(typed.suffix(max(stale, 8))) else {

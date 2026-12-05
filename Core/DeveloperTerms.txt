@@ -60,7 +60,6 @@ nginx
 Tailscale
 SSH
 systemd
-launchd
 plist
 stdout
 stderr

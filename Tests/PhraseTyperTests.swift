@@ -60,6 +60,28 @@ struct PhraseTyperTests {
         #expect(field.text == "Ship it. Run the tests then merge")
     }
 
+    @Test func aPhraseThatCarriesOnTheSentenceTakesBackThePeriod() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.startRecording()
+        typer.show("We need 280.", final: true, in: field)
+        typer.show("units.", final: true, in: field)
+        #expect(field.text == "We need 280 units.")
+        typer.show("Thanks.", final: true, in: field)
+        #expect(field.text == "We need 280 units. Thanks.")
+    }
+
+    @Test func aPhraseCutMidSentenceDoesNotStartWithACapital() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.startRecording()
+        typer.show("The animation is still", final: true, in: field)
+        typer.show("A little bit finicky.", final: true, in: field)
+        typer.show("Tell", final: true, in: field)
+        typer.show("Sarah I said hi.", final: true, in: field)
+        #expect(field.text == "The animation is still a little bit finicky. Tell Sarah I said hi.")
+    }
+
     @Test func keepsTheUsersEditAndAddsTheWordsSpokenAfterIt() {
         let field = FakeField()
         var typer = PhraseTyper()
@@ -277,8 +299,8 @@ struct PhraseTyperTests {
         typer.show("Ship it.", final: true, in: field)
         typer.startRecording()
         typer.show("Then test it.", final: true, in: field)
-        typer.show("and then", final: false, in: field)
-        typer.show("and then some", final: false, in: field)
+        typer.show("And then", final: false, in: field)
+        typer.show("And then some", final: false, in: field)
         #expect(field.text == "Ship it. Then test it. And then")
         typer.discardRecording(in: field)
         #expect(field.text == "Ship it.")

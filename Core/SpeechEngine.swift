@@ -4,85 +4,6 @@ import os
 import FluidAudio
 import MurmurModels
 import Observation
-import Synchronization
-
-final class SampleBuffer: Sendable {
-    private let samples = Mutex<[Float]>([])
-
-    func append(_ buffer: AVAudioPCMBuffer) {
-        guard let data = buffer.floatChannelData?[0] else { return }
-        let chunk = UnsafeBufferPointer(start: data, count: Int(buffer.frameLength))
-        samples.withLock { $0.append(contentsOf: chunk) }
-    }
-
-    var count: Int {
-        samples.withLock { $0.count }
-    }
-
-    func slice(_ range: Range<Int>) -> [Float] {
-        samples.withLock { Array($0[range]) }
-    }
-}
-
-struct PauseDetector {
-    static let window = 1_600
-    private static let pauseWindows = 6
-    private static let floorWindows = 50
-    private static let longestPhrase = 16_000 * 25
-
-    private var scanned = 0
-    private(set) var lastSpeech = 0
-    private var recent: [Float] = []
-    private var heardSpeech = false
-    private var quietWindows = 0
-
-    mutating func nextCut(in samples: SampleBuffer, after committed: Int) -> Int? {
-        let end = samples.count
-        while scanned + Self.window <= end {
-            let level = Self.rms(samples.slice(scanned..<scanned + Self.window))
-            scanned += Self.window
-            recent.append(level)
-            if recent.count > Self.floorWindows { recent.removeFirst() }
-            let floor = recent.min() ?? level
-            if level > max(floor * 3, 0.003) {
-                heardSpeech = true
-                quietWindows = 0
-                lastSpeech = scanned
-            } else {
-                quietWindows += 1
-            }
-            if heardSpeech && quietWindows >= Self.pauseWindows || scanned - committed >= Self.longestPhrase {
-                heardSpeech = false
-                quietWindows = 0
-                return scanned
-            }
-        }
-        return nil
-    }
-
-    private static func rms(_ audio: [Float]) -> Float {
-        (audio.reduce(0) { $0 + $1 * $1 } / Float(audio.count)).squareRoot()
-    }
-}
-
-struct TermCasing: Sendable {
-    private let fixes: [(pattern: NSRegularExpression, term: String)]
-
-    init(_ terms: [String]) {
-        fixes = terms
-            .filter { $0.dropFirst().contains(where: \.isUppercase) }
-            .compactMap { term in
-                let pattern = "(?<![\\w.])" + NSRegularExpression.escapedPattern(for: term) + "(?![\\w])"
-                return (try? NSRegularExpression(pattern: pattern, options: .caseInsensitive)).map { ($0, term) }
-            }
-    }
-
-    func apply(to text: String) -> String {
-        fixes.reduce(text) { text, fix in
-            fix.pattern.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: NSRegularExpression.escapedTemplate(for: fix.term))
-        }
-    }
-}
 
 enum SpeechEngineError: LocalizedError {
     case modelUnavailable(String)
@@ -170,39 +91,46 @@ final class SpeechEngine {
         let (passes, continuation) = AsyncStream<Pass>.makeStream()
         let recognizer = recognizer
         let casing = TermCasing(vocabulary)
+        let tidy = { (text: String) in SpokenText.format(casing.apply(to: text)) }
         recording.live = Task {
             defer { continuation.finish() }
             guard let manager = try? await recognizer?.value else { return }
             var detector = PauseDetector()
+            var gate = ForegroundGate()
             var phraseStart = 0
             var heard = 0
+            var spoke = false
             while !Task.isCancelled {
                 let finished = recording.finished
                 let end = samples.count
                 if let cut = detector.nextCut(in: samples, after: phraseStart) ?? (finished ? end : nil) {
                     var text = ""
-                    if cut - phraseStart >= (finished ? Self.minimumSamples / 3 : Self.minimumSamples) {
-                        var audio = samples.slice(phraseStart..<cut)
+                    var audio = samples.slice(phraseStart..<cut)
+                    if cut - phraseStart >= (finished ? Self.minimumSamples / 3 : Self.minimumSamples), gate.keeps(audio) {
                         if finished, cut - detector.lastSpeech <= 2 * PauseDetector.window {
                             audio += repeatElement(0, count: Self.closingSilence)
                         }
                         if audio.count < Self.shortestClip {
                             audio += repeatElement(0, count: Self.shortestClip - audio.count)
                         }
-                        text = casing.apply(to: (try? await Self.recognize(audio, with: manager, boosting: readyBooster)) ?? "")
+                        text = tidy((try? await Self.recognize(audio, with: manager, boosting: readyBooster)) ?? "")
                     }
                     if Task.isCancelled { return }
                     continuation.yield(Pass(text: text, final: true))
                     phraseStart = cut
                     heard = cut
+                    spoke = false
                     if finished, cut >= end { return }
                     continue
                 }
-                if end - phraseStart >= Self.minimumSamples, end - heard >= refreshSamples, detector.lastSpeech > heard {
+                if end - phraseStart >= Self.minimumSamples, end - heard >= (spoke ? refreshSamples : refreshSamples / 2), detector.lastSpeech > heard {
                     heard = end
-                    if let text = try? await Self.recognize(samples.slice(phraseStart..<end), with: manager, boosting: nil),
+                    let audio = samples.slice(phraseStart..<end)
+                    if gate.keeps(audio), let text = try? await Self.recognize(audio, with: manager, boosting: nil),
                        !Task.isCancelled {
-                        continuation.yield(Pass(text: casing.apply(to: text), final: false))
+                        let tidied = tidy(text)
+                        spoke = spoke || !tidied.isEmpty
+                        continuation.yield(Pass(text: tidied, final: false))
                     }
                 }
                 try? await Task.sleep(for: .milliseconds(80))
