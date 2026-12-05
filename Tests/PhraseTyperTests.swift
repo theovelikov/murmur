@@ -5,12 +5,13 @@ import Testing
 final class FakeField: TypingTarget {
     var text: String
     var deletes = 0
+    var shows: Int?
 
     init(_ text: String = "") {
         self.text = text
     }
 
-    var textBefore: String { text }
+    var textBefore: String { shows.map { String(text.suffix($0)) } ?? text }
 
     func type(_ typed: String) {
         text += typed
@@ -70,18 +71,27 @@ struct PhraseTyperTests {
         #expect(field.text == "Hello word again! Next")
     }
 
-    @Test func aKeyPressMidPhraseTypesTheGuessAndLeavesItAlone() {
+    @Test func aKeyPressMidPhraseTypesTheGuessThenAddsTheRestAfterIt() {
         let field = FakeField()
         var typer = PhraseTyper()
         typer.show("ship the", final: false, in: field)
         typer.show("ship the build", final: false, in: field)
         typer.flush(in: field)
-        field.text += " "
-        #expect(field.text == "Ship the build ")
-        typer.show("ship the build now", final: true, in: field)
-        #expect(field.text == "Ship the build ")
+        field.text += "!"
+        #expect(field.text == "Ship the build!")
+        typer.show("ship the build now", final: false, in: field)
+        #expect(field.text == "Ship the build!")
+        typer.show("ship the build now please", final: true, in: field)
+        #expect(field.text == "Ship the build! Now please")
         typer.show("done", final: true, in: field)
-        #expect(field.text == "Ship the build done")
+        #expect(field.text == "Ship the build! Now please done")
+    }
+
+    @Test func leavesMixedCaseWordsAloneAtTheStartOfASentence() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.show("iOS builds are green.", final: true, in: field)
+        #expect(field.text == "iOS builds are green.")
     }
 
     @Test func aKeyPressBetweenRecordingsLeavesTheNextOneTyping() {
@@ -106,6 +116,17 @@ struct PhraseTyperTests {
         #expect(field.text == "Ship it.")
         typer.show("Done.", final: true, in: field)
         #expect(field.text == "Ship it. Done.")
+    }
+
+    @Test func cancelWorksWhenTheAppShowsOnlyTheEndOfTheText() {
+        let field = FakeField("Notes: ")
+        var typer = PhraseTyper()
+        typer.startRecording()
+        typer.show("The first long sentence goes here.", final: true, in: field)
+        typer.show("And a second one follows it.", final: true, in: field)
+        field.shows = 12
+        typer.discardRecording(in: field)
+        #expect(field.text == "Notes: ")
     }
 
     @Test func removesAGuessTheFinalReadDropped() {

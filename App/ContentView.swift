@@ -29,14 +29,17 @@ struct ContentView: View {
         .padding(.horizontal, 28)
         .background(CallBackground())
         .preferredColorScheme(.dark)
-        .sensoryFeedback(.impact(weight: .medium), trigger: controller.phase == .listening)
+        .sensoryFeedback(.impact(weight: .medium), trigger: controller.phase == .listening) { _, listening in listening }
         .sensoryFeedback(.success, trigger: copied) { _, copied in copied }
         .sensoryFeedback(.success, trigger: controller.current?.id) { _, id in id != nil }
         .sheet(item: $sheet) { sheet in
-            switch sheet {
-            case .recents: RecentsView { copy($0, original: false) }
-            case .settings: SettingsView()
+            Group {
+                switch sheet {
+                case .recents: RecentsView { copy($0, original: false) }
+                case .settings: SettingsView()
+                }
             }
+            .tint(Color(red: 0.949, green: 0.549, blue: 0.733))
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             guard phase == .active, autoStart, !controller.isRecording, controller.phase != .finishing else { return }
@@ -291,7 +294,7 @@ private struct CallButton: View {
                     .glassEffect(.regular.interactive(isEnabled), in: .circle)
                 Text(title)
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(.white.opacity(isEnabled ? 1 : 0.3))
+                    .foregroundStyle(.white.opacity(isEnabled ? 1 : 0.55))
             }
         }
         .buttonStyle(.plain)

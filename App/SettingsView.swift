@@ -1,5 +1,15 @@
 import SwiftUI
 
+private struct InstructionLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Label {
+            configuration.title
+        } icon: {
+            configuration.icon.foregroundStyle(.secondary)
+        }
+    }
+}
+
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(Preferences.autoStart, store: Preferences.store) private var autoStart = true
@@ -39,8 +49,11 @@ struct SettingsView: View {
                     } label: {
                         Label("Turn on the Murmur keyboard", systemImage: "keyboard")
                     }
-                    Label("Action Button › Controls › Dictate", systemImage: "button.vertical.right.press")
-                    Label("Control Center › Add a Control › Dictate", systemImage: "switch.2")
+                    Group {
+                        Label("Action Button › Controls › Dictate", systemImage: "button.vertical.right.press")
+                        Label("Control Center › Add a Control › Dictate", systemImage: "switch.2")
+                    }
+                    .labelStyle(InstructionLabelStyle())
                 } header: {
                     Text("Dictate from any app")
                 } footer: {

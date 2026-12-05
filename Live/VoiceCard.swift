@@ -12,22 +12,23 @@ struct VoiceCard: View {
     var body: some View {
         VStack(spacing: 0) {
             status
-                .frame(height: 44)
+                .frame(height: 36)
                 .padding(.horizontal, 10)
+                .padding(.top, 4)
             VoiceWave(phase: dictation.phase, level: dictation.level, palette: palette)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.horizontal, 20)
             Text(caption)
                 .font(.footnote)
                 .foregroundStyle(palette.muted)
-                .frame(height: 36)
+                .frame(height: 30)
         }
         .background(palette.surface, in: .rect(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(palette.border, lineWidth: 1))
         .contentShape(.rect(cornerRadius: 16))
         .onTapGesture(perform: toggle)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(dictation.isActive ? "Finish dictation" : "Start dictation")
+        .accessibilityLabel(accessibilityLabel)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { toggle() }
     }
@@ -35,6 +36,15 @@ struct VoiceCard: View {
     private func toggle() {
         guard canListen, dictation.phase != .finishing else { return }
         Task { await dictation.toggle() }
+    }
+
+    private var accessibilityLabel: String {
+        if !canListen { return "Dictation needs Full Access" }
+        switch dictation.phase {
+        case .idle: return "Start dictation"
+        case .starting, .listening: return "Finish dictation"
+        case .finishing: return "Finishing dictation"
+        }
     }
 
     private var caption: String {
@@ -104,7 +114,7 @@ private struct VoiceWave: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let tallest = max(Self.rest, geometry.size.height * 0.9)
+            let tallest = max(Self.rest, geometry.size.height)
             Group {
                 if phase == .listening {
                     bars { distance in
@@ -150,7 +160,7 @@ private struct VoiceWave: View {
     }
 
     private func height(of value: Double, tallest: CGFloat) -> CGFloat {
-        Self.rest + pow(min(1, max(0, value)), 1.6) * (tallest - Self.rest)
+        Self.rest + pow(min(1, max(0, value)), 1.2) * (tallest - Self.rest)
     }
 
     private func pulse(time: Double, distance: Int) -> Double {

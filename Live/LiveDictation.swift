@@ -133,6 +133,8 @@ final class LiveDictation {
         writer?.cancel()
         writer = nil
         cancelTyping()
+        transcript = ""
+        committed = []
         level = 0
         phase = .idle
     }
