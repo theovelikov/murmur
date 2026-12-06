@@ -208,18 +208,10 @@ final class WebAudioSource: NSObject, AudioSource {
     let lastHeartbeat = performance.now();
     window.captureHeartbeat = () => { lastHeartbeat = performance.now(); };
     const prerollChunks = 15;
-    const warmMs = 15000;
-    const prewarmMs = 5000;
+    const warmMs = 10000;
+    const prewarmMs = 3000;
     let warm = null;
-    let sharedContext = null;
     let recording = false;
-    const ensureContext = async () => {
-      if (!sharedContext || sharedContext.state === 'closed') {
-        sharedContext = new AudioContext({ latencyHint: 'interactive' });
-      }
-      if (sharedContext.state !== 'running') await sharedContext.resume();
-      return sharedContext;
-    };
     window.stopCapture = () => {
       recording = false;
       if (!warm) return;
@@ -228,23 +220,34 @@ final class WebAudioSource: NSObject, AudioSource {
     };
     const openSession = async (asRecording) => {
       if (warm) {
-        clearTimeout(warm.closeTimer);
-        if (!asRecording) {
-          if (!recording) warm.closeTimer = setTimeout(() => warm?.cleanup(), prewarmMs);
+        const track = warm.stream?.getAudioTracks?.()[0];
+        const alive = !warm.sampleRate || (warm.context?.state === 'running' && track?.readyState === 'live');
+        if (!alive) {
+          warm.cleanup();
+        } else {
+          clearTimeout(warm.closeTimer);
+          if (!asRecording) {
+            if (!recording) warm.closeTimer = setTimeout(() => warm?.cleanup(), prewarmMs);
+            return;
+          }
+          lastHeartbeat = performance.now();
+          warm.startedAt = performance.now();
+          warm.gotAudio = false;
+          recording = true;
+          if (!warm.sampleRate) return;
+          for (const chunk of warm.preroll.splice(0)) {
+            warm.gotAudio = true;
+            post({ type: 'audio', data: encode(chunk) });
+          }
+          post({ type: 'started', sampleRate: warm.sampleRate, warm: true });
           return;
         }
-        lastHeartbeat = performance.now();
-        recording = true;
-        if (!warm.sampleRate) return;
-        for (const chunk of warm.preroll.splice(0)) post({ type: 'audio', data: encode(chunk) });
-        post({ type: 'started', sampleRate: warm.sampleRate, warm: true });
-        return;
       }
       const opening = performance.now();
       let stopping = false, stream, context, source, processor, sink, watchdog;
       const audioSession = navigator.audioSession;
       const previousType = audioSession?.type ?? 'auto';
-      const session = { preroll: [], closeTimer: null, sampleRate: 0 };
+      const session = { preroll: [], closeTimer: null, sampleRate: 0, stream: null, context: null, startedAt: 0, gotAudio: false };
       const cleanup = () => {
         if (stopping) return;
         stopping = true;
@@ -255,11 +258,11 @@ final class WebAudioSource: NSObject, AudioSource {
         if (processor) { processor.onaudioprocess = null; processor.disconnect(); }
         source?.disconnect();
         sink?.disconnect();
+        stream?.getTracks().forEach(track => track.stop());
         if (context) {
           context.onstatechange = null;
-          context.suspend().catch(() => {});
+          context.close().catch(() => {});
         }
-        stream?.getTracks().forEach(track => track.stop());
         try { if (audioSession) audioSession.type = previousType; } catch (_) {}
       };
       session.cleanup = cleanup;
@@ -268,14 +271,16 @@ final class WebAudioSource: NSObject, AudioSource {
       recording = asRecording;
       try {
         try { if (audioSession) audioSession.type = 'play-and-record'; } catch (_) {}
-        [stream, context] = await Promise.all([
-          navigator.mediaDevices.getUserMedia({
-            audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-          }),
-          ensureContext(),
-        ]);
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        });
         if (stopping) { stream.getTracks().forEach(track => track.stop()); return; }
+        session.stream = stream;
         stream.getAudioTracks()[0].onended = () => interrupted('track-ended');
+        context = new AudioContext({ latencyHint: 'interactive' });
+        session.context = context;
+        await context.resume();
+        if (stopping) { cleanup(); return; }
         session.sampleRate = context.sampleRate;
         processor = context.createScriptProcessor(1024, 1, 1);
         sink = context.createGain();
@@ -287,7 +292,12 @@ final class WebAudioSource: NSObject, AudioSource {
         context.onstatechange = () => { if (context.state !== 'running') interrupted('context-' + context.state); };
         if (audioSession) audioSession.onstatechange = () => { if (audioSession.state === 'interrupted') interrupted('audio-session-interrupted'); };
         lastHeartbeat = performance.now();
-        watchdog = setInterval(() => { if (recording && performance.now() - lastHeartbeat > 3000) interrupted('heartbeat-expired'); }, 500);
+        session.startedAt = performance.now();
+        watchdog = setInterval(() => {
+          if (!recording) return;
+          if (performance.now() - lastHeartbeat > 3000) interrupted('heartbeat-expired');
+          else if (!session.gotAudio && performance.now() - session.startedAt > 2000) interrupted('no-audio');
+        }, 500);
         const step = context.sampleRate / targetRate;
         let position = 0, sum = 0, count = 0;
         processor.onaudioprocess = event => {
@@ -305,6 +315,7 @@ final class WebAudioSource: NSObject, AudioSource {
           if (written === 0) return;
           const chunk = output.slice(0, written);
           if (recording) {
+            session.gotAudio = true;
             post({ type: 'audio', data: encode(chunk) });
           } else {
             session.preroll.push(chunk);
@@ -317,6 +328,7 @@ final class WebAudioSource: NSObject, AudioSource {
           session.closeTimer = setTimeout(cleanup, prewarmMs);
           return;
         }
+        session.startedAt = performance.now();
         post({ type: 'started', sampleRate: context.sampleRate, openedMs });
       } catch (error) {
         if (stopping) return;

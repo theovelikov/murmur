@@ -10,16 +10,14 @@ enum AppGroup {
 
 enum Preferences {
     enum SpeechBackend: String, CaseIterable, Identifiable {
-        case auto
-        case apple
         case parakeet
+        case apple
 
         var id: String { rawValue }
         var label: String {
             switch self {
-            case .auto: "Auto (Apple Speech)"
-            case .apple: "Apple Speech"
-            case .parakeet: "Parakeet Local"
+            case .parakeet: "Parakeet Local (Recommended)"
+            case .apple: "Apple Speech (Experimental)"
             }
         }
     }
@@ -84,6 +82,6 @@ enum Preferences {
         if let raw = Preferences.store.string(forKey: speechBackendKey), let backend = SpeechBackend(rawValue: raw) {
             return backend
         }
-        return .auto
+        return .parakeet
     }
 }

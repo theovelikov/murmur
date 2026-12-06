@@ -18,7 +18,6 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         Diagnostics.log("keyboard loaded, full access \(hasFullAccess), \(os_proc_available_memory() / 1_000_000) MB free")
-        Self.microphone.attach(to: view)
         Self.microphone.onEnded = { reason in
             Task { await Self.dictation.fail(Self.explain(reason)) }
         }
@@ -41,15 +40,13 @@ final class KeyboardViewController: UIInputViewController {
             host.view.heightAnchor.constraint(equalToConstant: 260),
         ])
         host.didMove(toParent: self)
-        if hasFullAccess {
-            dictation.warmUp()
-            Self.microphone.prewarm()
-        }
+        if hasFullAccess { dictation.warmUp() }
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         Self.current = self
+        Self.microphone.attach(to: view)
         typer = PhraseTyper()
         dictation.typePhrase = { [weak self] text, final in
             guard let self else { return }
@@ -85,8 +82,10 @@ final class KeyboardViewController: UIInputViewController {
         heartbeat = nil
         guard Self.current === self else { return }
         Self.dictation.cancelPolish()
-        Task {
+        Task { [weak self] in
             await Self.dictation.stop()
+            guard Self.current == nil || Self.current === self else { return }
+            Self.microphone.coolDown()
         }
     }
 

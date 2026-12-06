@@ -15,7 +15,7 @@ struct SettingsView: View {
     @AppStorage(Preferences.autoStart, store: Preferences.store) private var autoStart = true
     @AppStorage(Preferences.polish, store: Preferences.store) private var polish = true
     @AppStorage(Preferences.polishModeKey, store: Preferences.store) private var polishMode = Preferences.PolishMode.auto.rawValue
-    @AppStorage(Preferences.speechBackendKey, store: Preferences.store) private var speechBackend = Preferences.SpeechBackend.auto.rawValue
+    @AppStorage(Preferences.speechBackendKey, store: Preferences.store) private var speechBackend = Preferences.SpeechBackend.parakeet.rawValue
     @AppStorage(Preferences.vocabulary, store: Preferences.store) private var vocabulary = ""
     @State private var apiKey = Keychain.apiKey ?? ""
 
