@@ -74,6 +74,14 @@ final class KeyboardViewController: UIInputViewController {
             guard let self else { return false }
             return typer.replaceRecording(with: polished, in: ProxyTarget(proxy: textDocumentProxy))
         }
+        dictation.unpolishedForPolish = { [weak self] in
+            guard let self else { return ("", "") }
+            return typer.unpolishedForPolish
+        }
+        dictation.applySegmentPolish = { [weak self] rawSegment, polished in
+            guard let self else { return false }
+            return typer.applySegmentPolish(rawSegment: rawSegment, polished: polished, in: ProxyTarget(proxy: textDocumentProxy))
+        }
         heartbeat?.cancel()
         heartbeat = Task { [dictation] in
             while !Task.isCancelled {

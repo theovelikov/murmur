@@ -22,6 +22,9 @@ struct Polisher: Sendable {
         self.onDeviceOverride = onDevice
     }
 
+    static let primaryModel = "claude-haiku-5-5"
+    static let fallbackModel = "claude-haiku-4-5"
+
     private struct Request: Encodable {
         struct SystemBlock: Encodable {
             struct CacheControl: Encodable {
@@ -38,15 +41,10 @@ struct Polisher: Sendable {
             let content: String
         }
 
-        struct OutputConfig: Encodable {
-            let effort: String
-        }
-
-        let model = "claude-opus-5-5"
+        let model: String
         let max_tokens: Int
         let system: [SystemBlock]
         let messages: [Message]
-        let output_config = OutputConfig(effort: "low")
         let fallbacks = "default"
     }
 
@@ -65,8 +63,20 @@ struct Polisher: Sendable {
         let source: String
     }
 
-    func polish(_ raw: String, vocabulary: [String], apiKey: String, contextBefore: String = "", timeout: TimeInterval = 10) async -> String? {
+    func polish(_ raw: String, vocabulary: [String], apiKey: String, contextBefore: String = "", timeout: TimeInterval = 6) async -> String? {
+        await polish(raw, vocabulary: vocabulary, apiKey: apiKey, contextBefore: contextBefore, timeout: timeout, model: Self.primaryModel)
+    }
+
+    private func polish(
+        _ raw: String,
+        vocabulary: [String],
+        apiKey: String,
+        contextBefore: String,
+        timeout: TimeInterval,
+        model: String
+    ) async -> String? {
         let body = Request(
+            model: model,
             max_tokens: max(128, min(2048, raw.count * 2)),
             system: [.init(text: Cleanup.instructions(vocabulary: vocabulary))],
             messages: [.init(role: "user", content: Cleanup.prompt(for: raw, contextBefore: contextBefore))]
@@ -84,24 +94,28 @@ struct Polisher: Sendable {
         do {
             (data, response) = try await session.data(for: request)
         } catch {
-            Diagnostics.log("claude polish error: \(Diagnostics.describe(error))")
+            Diagnostics.log("claude polish [\(model)] error: \(Diagnostics.describe(error))")
             return nil
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? -1
         guard status == 200 else {
-            Diagnostics.log("claude polish http \(status)")
+            let snippet = String(data: data.prefix(200), encoding: .utf8) ?? ""
+            Diagnostics.log("claude polish [\(model)] http \(status): \(snippet)")
+            if status == 404, model != Self.fallbackModel {
+                return await polish(raw, vocabulary: vocabulary, apiKey: apiKey, contextBefore: contextBefore, timeout: timeout, model: Self.fallbackModel)
+            }
             return nil
         }
         guard let decoded = try? JSONDecoder().decode(Response.self, from: data),
               decoded.stop_reason != "refusal"
         else {
-            Diagnostics.log("claude polish refused or unreadable")
+            Diagnostics.log("claude polish [\(model)] refused or unreadable")
             return nil
         }
         let text = decoded.content.filter { $0.type == "text" }.compactMap(\.text).joined()
         let accepted = Cleanup.accept(raw: raw, cleaned: text)
         if accepted == nil {
-            Diagnostics.log("claude polish rejected by guard: \(text)")
+            Diagnostics.log("claude polish [\(model)] rejected by guard: \(text)")
         }
         return accepted
     }
@@ -132,7 +146,7 @@ struct Polisher: Sendable {
         apiKey: String?,
         mode: Preferences.PolishMode,
         contextBefore: String = "",
-        timeout: TimeInterval = 8
+        timeout: TimeInterval = 6
     ) async -> Result? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard mode != .off, Cleanup.words(trimmed).count >= 2 else { return nil }

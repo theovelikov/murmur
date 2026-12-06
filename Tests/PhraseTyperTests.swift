@@ -448,4 +448,72 @@ struct PhraseTyperTests {
         #expect(applied)
         #expect(field.text == polished)
     }
+
+    @Test func incrementalSegmentPolishUpdatesSentenceInPlaceAndAdvancesCursorForTail() {
+        let field = FakeField("Hey.")
+        var typer = PhraseTyper()
+        typer.startRecording()
+        typer.show("Do you think it's worth having the alumn cleanup?", final: true, in: field)
+        let first = typer.unpolishedForPolish
+        #expect(first.raw == "Do you think it's worth having the alumn cleanup?")
+        #expect(first.context == "Hey.")
+
+        let appliedFirst = typer.applySegmentPolish(
+            rawSegment: first.raw,
+            polished: "Do you think it's worth having the LLM cleanup?",
+            in: field
+        )
+        #expect(appliedFirst)
+        #expect(field.text == "Hey. Do you think it's worth having the LLM cleanup?")
+        #expect(typer.unpolishedForPolish.raw.isEmpty)
+
+        typer.show("I don't know what WhisperKit Cloe does.", final: true, in: field)
+        let tail = typer.unpolishedForPolish
+        #expect(tail.raw == "I don't know what WhisperKit Cloe does.")
+        #expect(tail.context.contains("LLM cleanup?"))
+
+        let appliedTail = typer.applySegmentPolish(
+            rawSegment: tail.raw,
+            polished: "I don't know what Wispr Flow does.",
+            in: field
+        )
+        #expect(appliedTail)
+        #expect(field.text == "Hey. Do you think it's worth having the LLM cleanup? I don't know what Wispr Flow does.")
+        #expect(typer.unpolishedForPolish.raw.isEmpty)
+    }
+
+    @Test func incrementalSegmentPolishSkipsWhileLiveGuessIsBeingTypedAndCachesCleanly() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.startRecording()
+        typer.show("First sentence with alumn cleanup.", final: true, in: field)
+        let first = typer.unpolishedForPolish
+        // User starts speaking next sentence before background polish finishes
+        typer.show("Second sentence", final: false, in: field)
+        typer.show("Second sentence here", final: false, in: field)
+        let blocked = typer.applySegmentPolish(
+            rawSegment: first.raw,
+            polished: "First sentence with LLM cleanup.",
+            in: field
+        )
+        #expect(!blocked)
+        #expect(field.text == "First sentence with alumn cleanup. Second sentence")
+
+        typer.show("Second sentence here.", final: true, in: field)
+        let fullUnpolished = typer.unpolishedForPolish.raw
+        let consumed = LiveDictation.consumeCached(
+            from: fullUnpolished,
+            segments: [(raw: first.raw, polished: "First sentence with LLM cleanup.")]
+        )
+        #expect(consumed.prefix == "First sentence with LLM cleanup.")
+        #expect(consumed.remaining == "Second sentence here.")
+
+        let appliedAtStop = typer.applySegmentPolish(
+            rawSegment: fullUnpolished,
+            polished: consumed.prefix + " " + consumed.remaining,
+            in: field
+        )
+        #expect(appliedAtStop)
+        #expect(field.text == "First sentence with LLM cleanup. Second sentence here.")
+    }
 }

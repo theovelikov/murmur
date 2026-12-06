@@ -29,20 +29,25 @@ final class LiveDictation {
     @ObservationIgnored var cancelTyping: () -> Void = {}
     @ObservationIgnored var recordedForPolish: () -> (text: String, context: String) = { ("", "") }
     @ObservationIgnored var applyPolish: (String) -> Bool = { _ in false }
+    @ObservationIgnored var unpolishedForPolish: () -> (raw: String, context: String) = { ("", "") }
+    @ObservationIgnored var applySegmentPolish: (_ rawSegment: String, _ polished: String) -> Bool = { _, _ in false }
     @ObservationIgnored private let delivery: Delivery
     @ObservationIgnored private let refreshSamples: Int
     @ObservationIgnored private let makeSource: () -> AudioSource
     @ObservationIgnored private let engine: SpeechEngine
-    @ObservationIgnored private let polisher = Polisher()
+    @ObservationIgnored private let polisher: Polisher
     @ObservationIgnored private var committed: [String] = []
     @ObservationIgnored private var writer: Task<Void, Never>?
     @ObservationIgnored private var finishing: Task<Void, Never>?
     @ObservationIgnored private var polishTask: Task<Void, Never>?
+    @ObservationIgnored private var speculativeTask: Task<Void, Never>?
+    @ObservationIgnored private var cachedSegments: [(raw: String, polished: String)] = []
 
-    init(delivery: Delivery, refreshSamples: Int, engine: SpeechEngine, source makeSource: @escaping () -> AudioSource) {
+    init(delivery: Delivery, refreshSamples: Int, engine: SpeechEngine, polisher: Polisher = Polisher(), source makeSource: @escaping () -> AudioSource) {
         self.delivery = delivery
         self.refreshSamples = refreshSamples
         self.engine = engine
+        self.polisher = polisher
         self.makeSource = makeSource
     }
 
@@ -108,7 +113,12 @@ final class LiveDictation {
         let phrases = text.isEmpty ? committed : committed + [text]
         if pass.final { committed = phrases }
         transcript = phrases.joined(separator: " ")
-        if delivery == .asSpoken { typePhrase(text, pass.final) }
+        if delivery == .asSpoken {
+            typePhrase(text, pass.final)
+            if pass.final, !text.isEmpty {
+                maybeStartSpeculativePolish()
+            }
+        }
     }
 
     private func finish() async {
@@ -131,35 +141,116 @@ final class LiveDictation {
     func cancelPolish() {
         polishTask?.cancel()
         polishTask = nil
+        speculativeTask?.cancel()
+        speculativeTask = nil
+        cachedSegments = []
         isPolishing = false
+    }
+
+    private func maybeStartSpeculativePolish() {
+        guard phase == .listening, speculativeTask == nil else { return }
+        let mode = Preferences.polishMode
+        guard mode != .off else { return }
+        let snapshot = unpolishedForPolish()
+        let (stitchedPrefix, remaining) = Self.consumeCached(from: snapshot.raw, segments: cachedSegments)
+        guard Cleanup.words(remaining).count >= 6,
+              let last = remaining.last, ".!?".contains(last)
+        else { return }
+        let context = String((snapshot.context + (stitchedPrefix.isEmpty ? "" : " " + stitchedPrefix)).suffix(200))
+        let vocabulary = Preferences.terms
+        let apiKey = Keychain.apiKey
+        let polisher = polisher
+        let started = ContinuousClock.now
+        speculativeTask = Task { [weak self] in
+            let result = await polisher.clean(remaining, vocabulary: vocabulary, apiKey: apiKey, mode: mode, contextBefore: context, timeout: 4)
+            guard !Task.isCancelled, let self else { return }
+            self.speculativeTask = nil
+            if let result {
+                let elapsed = Int((ContinuousClock.now - started) / .milliseconds(1))
+                if stitchedPrefix.isEmpty, self.applySegmentPolish(remaining, result.text) {
+                    Diagnostics.log("polish-live [\(result.source) \(elapsed) ms]: \(result.text == remaining ? "unchanged" : "\(remaining) -> \(result.text)")")
+                } else {
+                    self.cachedSegments.append((raw: remaining, polished: result.text))
+                    Diagnostics.log("polish-cached [\(result.source) \(elapsed) ms]: \(remaining.count) chars")
+                }
+            }
+            if self.phase == .listening {
+                self.maybeStartSpeculativePolish()
+            }
+        }
     }
 
     private func startPolish() {
         let mode = Preferences.polishMode
         guard mode != .off else { return }
-        let snapshot = recordedForPolish()
-        let raw = snapshot.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard Cleanup.words(raw).count >= 2 else { return }
-        cancelPolish()
+        let pendingSpeculative = speculativeTask
+        polishTask?.cancel()
         isPolishing = true
         let vocabulary = Preferences.terms
         let apiKey = Keychain.apiKey
         let polisher = polisher
         let started = ContinuousClock.now
         polishTask = Task { [weak self] in
-            let result = await polisher.clean(raw, vocabulary: vocabulary, apiKey: apiKey, mode: mode, contextBefore: snapshot.context)
+            if let pendingSpeculative {
+                await pendingSpeculative.value
+            }
             guard !Task.isCancelled, let self else { return }
+            let unpolished = self.unpolishedForPolish()
+            let rawSegment = unpolished.raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if rawSegment.isEmpty {
+                self.cachedSegments = []
+                self.isPolishing = false
+                self.polishTask = nil
+                Diagnostics.log("polish [already done while speaking, 0 ms]")
+                return
+            }
+            let (stitchedPrefix, remainingTail) = Self.consumeCached(from: rawSegment, segments: self.cachedSegments)
+            self.cachedSegments = []
+            var polishedTail: String?
+            var source = "cached"
+            if Cleanup.words(remainingTail).count >= 2 {
+                let context = String((unpolished.context + (stitchedPrefix.isEmpty ? "" : " " + stitchedPrefix)).suffix(200))
+                if let result = await polisher.clean(remainingTail, vocabulary: vocabulary, apiKey: apiKey, mode: mode, contextBefore: context, timeout: 6) {
+                    polishedTail = result.text
+                    source = result.source
+                }
+            }
+            guard !Task.isCancelled else { return }
             self.isPolishing = false
             self.polishTask = nil
-            guard let result else { return }
-            let elapsed = Int((ContinuousClock.now - started) / .milliseconds(1))
-            if result.text != raw {
-                let applied = self.applyPolish(result.text)
-                Diagnostics.log("polish [\(result.source) \(elapsed) ms, applied=\(applied)]: \(raw) -> \(result.text)")
+            let tailFinal = polishedTail ?? remainingTail
+            let combined: String
+            if stitchedPrefix.isEmpty {
+                guard let polishedTail else { return }
+                combined = polishedTail
+            } else if tailFinal.isEmpty {
+                combined = stitchedPrefix
             } else {
-                Diagnostics.log("polish [\(result.source) \(elapsed) ms]: unchanged")
+                combined = stitchedPrefix + " " + tailFinal
+            }
+            let elapsed = Int((ContinuousClock.now - started) / .milliseconds(1))
+            if combined != rawSegment {
+                let applied = self.applySegmentPolish(rawSegment, combined)
+                Diagnostics.log("polish [\(source) \(elapsed) ms, applied=\(applied)]: \(rawSegment) -> \(combined)")
+            } else {
+                _ = self.applySegmentPolish(rawSegment, combined)
+                Diagnostics.log("polish [\(source) \(elapsed) ms]: unchanged")
             }
         }
+    }
+
+    static func consumeCached(from raw: String, segments: [(raw: String, polished: String)]) -> (prefix: String, remaining: String) {
+        var remaining = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        var polishedParts: [String] = []
+        for segment in segments {
+            let needle = segment.raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !needle.isEmpty, remaining.hasPrefix(needle) else { break }
+            let after = remaining.dropFirst(needle.count)
+            guard after.isEmpty || after.first?.isWhitespace == true else { break }
+            polishedParts.append(segment.polished.trimmingCharacters(in: .whitespacesAndNewlines))
+            remaining = after.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return (polishedParts.joined(separator: " "), remaining)
     }
 
     func report(_ message: String) {

@@ -172,3 +172,4 @@ Databricks
 ArgoCD
 Pydantic
 GitHub Copilot
+Wispr Flow = whisper flow | whisperkit cloe | whisperkit flow

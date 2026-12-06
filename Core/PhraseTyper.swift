@@ -26,9 +26,19 @@ struct PhraseTyper {
     private var onNewLine = false
     private var priorContext = ""
     private var capturedContext = false
+    private var polishedCount = 0
 
     var recordedText: String { earlier }
     var contextBeforeRecording: String { priorContext }
+
+    var unpolishedForPolish: (raw: String, context: String) {
+        guard !detached, polishedCount < earlier.count else { return ("", "") }
+        let prefix = String(earlier.prefix(polishedCount))
+        let suffix = String(earlier.dropFirst(polishedCount)).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !suffix.isEmpty else { return ("", "") }
+        let context = String((priorContext + prefix).suffix(200))
+        return (suffix, context)
+    }
 
     mutating func show(_ text: String, final: Bool, in target: TypingTarget) {
         defer { if final { finishPhrase() } }
@@ -68,6 +78,7 @@ struct PhraseTyper {
         detached = true
         flushed = flushed ?? settled
         earlier = ""
+        polishedCount = 0
     }
 
     mutating func startRecording() {
@@ -76,7 +87,36 @@ struct PhraseTyper {
         mayReplace = true
         priorContext = ""
         capturedContext = false
+        polishedCount = 0
         reset()
+    }
+
+    @discardableResult
+    mutating func applySegmentPolish(rawSegment: String, polished: String, in target: TypingTarget) -> Bool {
+        let expected = rawSegment.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleaned = polished.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !expected.isEmpty, !cleaned.isEmpty, !detached, typed.isEmpty, target.selection.isEmpty,
+              polishedCount < earlier.count
+        else { return false }
+        let prefix = String(earlier.prefix(polishedCount))
+        let currentRaw = String(earlier.dropFirst(polishedCount))
+        guard currentRaw.trimmingCharacters(in: .whitespacesAndNewlines) == expected else { return false }
+        let leading = String(currentRaw.prefix { $0.isWhitespace })
+        let wantedSegment = leading + cleaned
+        if wantedSegment == currentRaw {
+            polishedCount = earlier.count
+            return true
+        }
+        let before = target.textBefore
+        let visible = min(before.count, currentRaw.count)
+        guard visible > 0, before.suffix(visible) == currentRaw.suffix(visible) else { return false }
+        let kept = zip(currentRaw, wantedSegment).prefix { $0 == $1 }.count
+        for _ in 0..<(currentRaw.count - kept) { target.deleteBackward() }
+        let fresh = String(wantedSegment.dropFirst(kept))
+        if !fresh.isEmpty { target.type(fresh) }
+        earlier = prefix + wantedSegment
+        polishedCount = earlier.count
+        return true
     }
 
     @discardableResult
@@ -88,12 +128,16 @@ struct PhraseTyper {
         guard visible > 0, before.suffix(visible) == earlier.suffix(visible) else { return false }
         let leading = String(earlier.prefix { $0.isWhitespace })
         let wanted = leading + cleaned
-        guard wanted != earlier else { return false }
+        guard wanted != earlier else {
+            polishedCount = earlier.count
+            return false
+        }
         let kept = zip(earlier, wanted).prefix { $0 == $1 }.count
         for _ in 0..<(earlier.count - kept) { target.deleteBackward() }
         let fresh = String(wanted.dropFirst(kept))
         if !fresh.isEmpty { target.type(fresh) }
         earlier = wanted
+        polishedCount = earlier.count
         return true
     }
 
@@ -120,10 +164,12 @@ struct PhraseTyper {
                 asked = earlier.last == "?"
                 target.deleteBackward()
                 trimmedMark = earlier.removeLast()
+                polishedCount = min(polishedCount, earlier.count)
                 capitalize = false
             } else if text.first?.isNewline == true, SpokenText.endsListLine(earlier), target.selection.isEmpty, target.textBefore.hasSuffix(earlier.suffix(8)) {
                 target.deleteBackward()
                 trimmedMark = earlier.removeLast()
+                polishedCount = min(polishedCount, earlier.count)
             }
         }
         let text = onNewLine ? SpokenText.bulleted(text) : text
@@ -192,6 +238,7 @@ struct PhraseTyper {
 
     private mutating func finishPhrase() {
         earlier = detached ? "" : earlier + typed
+        if detached { polishedCount = 0 }
         reset()
     }
 

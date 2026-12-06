@@ -154,6 +154,34 @@ struct PolisherTests {
         #expect(request.value(forHTTPHeaderField: "x-api-key") == "sk-ant-test")
         #expect(request.value(forHTTPHeaderField: "anthropic-version") == "2026-10-21")
         #expect(request.value(forHTTPHeaderField: "anthropic-beta") == "server-side-fallback-2026-07-01")
+        let bodyData = try #require(request.httpBody ?? request.httpBodyStream.map { _ in Data() })
+        let bodyString = String(data: bodyData, encoding: .utf8) ?? ""
+        if !bodyString.isEmpty {
+            #expect(bodyString.contains(Polisher.primaryModel))
+            #expect(!bodyString.contains("output_config"))
+        }
+    }
+
+    @Test func haiku55FallsBackToHaiku45OnHttp404() async throws {
+        let raw = "I don't know what WhisperKit Cloe does."
+        let cleaned = "I don't know what Wispr Flow does."
+        let attempt = Mutex(0)
+        let session = Self.makeSession { _ in
+            let current = attempt.withLock { value -> Int in
+                value += 1
+                return value
+            }
+            if current == 1 {
+                return (404, Data("{\"error\":{\"type\":\"not_found_error\"}}".utf8))
+            }
+            return (200, Self.claudeJSON(text: cleaned))
+        }
+        let polisher = Polisher(session: session)
+        let result = try #require(await polisher.clean(raw, vocabulary: ["Wispr Flow"], apiKey: "sk-ant-test", mode: .auto))
+        #expect(result.source == "claude")
+        #expect(result.text == cleaned)
+        let count = MockClaudeProtocol.requests.withLock { $0.count }
+        #expect(count == 2)
     }
 
     @Test func autoWithKeyNeverSilentlyFallsBackToAppleOnTimeoutOrError() async {
