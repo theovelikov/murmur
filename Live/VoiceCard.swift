@@ -130,44 +130,68 @@ private struct VoiceWave: View {
 
     var body: some View {
         let phase = dictation.phase
-        TimelineView(.animation(paused: phase == .idle)) { context in
-            Canvas { canvas, size in
-                if phase == .listening { motion.target = Double(dictation.level) }
-                draw(in: &canvas, size: size, phase: phase, at: context.date.timeIntervalSinceReferenceDate)
+        GeometryReader { geometry in
+            TimelineView(.animation(paused: phase == .idle)) { context in
+                bars(in: geometry.size, phase: phase, at: context.date.timeIntervalSinceReferenceDate)
             }
         }
         .onChange(of: phase) { _, phase in
             motion.reset()
-            if phase == .listening { motion.target = Double(dictation.level) }
+            if phase == .listening {
+                let level = dictation.level
+                motion.target = level.isFinite ? Double(level) : 0
+            }
         }
         .accessibilityHidden(true)
     }
 
-    private func draw(in canvas: inout GraphicsContext, size: CGSize, phase: LiveDictation.Phase, at time: Double) {
-        guard size.width > 0, size.height > 0 else { return }
+    @ViewBuilder
+    private func bars(in size: CGSize, phase: LiveDictation.Phase, at time: Double) -> some View {
         let count = Self.half * 2 + 1
-        let slot = size.width / CGFloat(count)
-        let barWidth = min(6, slot * 0.6)
+        let slot = size.width > 0 ? size.width / CGFloat(count) : 8
+        let barWidth = max(2, min(6, slot * 0.6))
+        let spacing = max(0, slot - barWidth)
         let tallest = max(Self.rest, size.height - 12)
-        let levels = phase == .listening ? motion.levels(at: time, bars: Self.half + 1, spacing: Self.ripple) : []
-        for index in 0..<count {
-            let distance = abs(index - Self.half)
-            let height: CGFloat
-            let color: Color
-            switch phase {
-            case .listening:
-                height = Self.rest + pow(min(1, max(0, levels[distance] * envelope(distance))), 1.2) * (tallest - Self.rest)
-                color = palette.accent
-            case .idle:
-                height = Self.rest
-                color = palette.muted.opacity(0.3)
-            case .starting, .finishing:
-                let wave = pulse(time: time, distance: distance)
-                height = Self.rest + 14 * wave
-                color = palette.accent.opacity(0.3 + 0.4 * wave)
+        let _ = {
+            if phase == .listening {
+                let level = dictation.level
+                motion.target = level.isFinite ? Double(level) : 0
             }
-            let bar = CGRect(x: slot * (CGFloat(index) + 0.5) - barWidth / 2, y: (size.height - height) / 2, width: barWidth, height: height)
-            canvas.fill(Path(roundedRect: bar, cornerRadius: barWidth / 2), with: .color(color))
+        }()
+        let levels = phase == .listening ? motion.levels(at: time, bars: Self.half + 1, spacing: Self.ripple) : []
+        HStack(spacing: spacing) {
+            ForEach(0..<count, id: \.self) { index in
+                let distance = abs(index - Self.half)
+                let height = barHeight(distance: distance, phase: phase, levels: levels, tallest: tallest, at: time)
+                let color = barColor(distance: distance, phase: phase, at: time)
+                Capsule()
+                    .fill(color)
+                    .frame(width: barWidth, height: height)
+            }
+        }
+        .frame(width: max(0, size.width), height: max(0, size.height), alignment: .center)
+    }
+
+    private func barHeight(distance: Int, phase: LiveDictation.Phase, levels: [Double], tallest: CGFloat, at time: Double) -> CGFloat {
+        switch phase {
+        case .listening:
+            let sample = distance < levels.count && levels[distance].isFinite ? levels[distance] : 0
+            return Self.rest + pow(min(1, max(0, sample * envelope(distance))), 1.2) * (tallest - Self.rest)
+        case .idle:
+            return Self.rest
+        case .starting, .finishing:
+            return Self.rest + 14 * pulse(time: time, distance: distance)
+        }
+    }
+
+    private func barColor(distance: Int, phase: LiveDictation.Phase, at time: Double) -> Color {
+        switch phase {
+        case .listening:
+            return palette.accent
+        case .idle:
+            return palette.muted.opacity(0.3)
+        case .starting, .finishing:
+            return palette.accent.opacity(0.3 + 0.4 * pulse(time: time, distance: distance))
         }
     }
 

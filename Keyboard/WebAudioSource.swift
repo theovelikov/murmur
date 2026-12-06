@@ -37,10 +37,17 @@ final class WebAudioSource: NSObject, AudioSource {
     }
 
     func attach(to view: UIView) {
-        view.addSubview(webView)
-        view.sendSubviewToBack(webView)
-        guard !loaded else { return }
+        if webView.superview !== view {
+            view.addSubview(webView)
+            view.sendSubviewToBack(webView)
+        }
+        guard !loaded || !ready else { return }
+        reloadPage()
+    }
+
+    private func reloadPage() {
         loaded = true
+        ready = false
         webView.loadHTMLString(Self.page, baseURL: Self.origin)
     }
 
@@ -57,6 +64,7 @@ final class WebAudioSource: NSObject, AudioSource {
     }
 
     func start(format: AVAudioFormat, onBuffer: @escaping BufferSink, onLevel: @escaping LevelSink) async throws {
+        settleStart(throwing: CancellationError())
         self.onBuffer = onBuffer
         self.onLevel = LevelMeter(onLevel).sink
         samplesReceived = 0
@@ -67,12 +75,19 @@ final class WebAudioSource: NSObject, AudioSource {
         }
         startDeadline = Task { [weak self] in
             try? await Task.sleep(for: .seconds(5))
-            guard !Task.isCancelled else { return }
-            self?.fail("the microphone did not start within 5 s")
+            guard !Task.isCancelled, let self else { return }
+            self.ready = false
+            self.loaded = false
+            self.fail("the microphone did not start within 5 s")
+            if self.webView.window != nil { self.reloadPage() }
         }
         try await withCheckedThrowingContinuation { continuation in
             starting = continuation
-            if ready { begin() }
+            if ready {
+                begin()
+            } else if !loaded {
+                reloadPage()
+            }
         }
     }
 
@@ -123,7 +138,13 @@ final class WebAudioSource: NSObject, AudioSource {
         loudness = LoudnessScale()
         webView.evaluateJavaScript("startCapture(); 0") { [weak self] _, error in
             guard let error else { return }
-            Task { @MainActor in self?.fail("start failed: \(error.localizedDescription)") }
+            Task { @MainActor in
+                guard let self else { return }
+                self.ready = false
+                self.loaded = false
+                self.fail("start failed: \(error.localizedDescription)")
+                if self.webView.window != nil { self.reloadPage() }
+            }
         }
     }
 
@@ -276,7 +297,8 @@ final class WebAudioSource: NSObject, AudioSource {
         });
         if (stopping) { stream.getTracks().forEach(track => track.stop()); return; }
         session.stream = stream;
-        stream.getAudioTracks()[0].onended = () => interrupted('track-ended');
+        const track = stream.getAudioTracks()[0];
+        if (track) track.onended = () => interrupted('track-ended');
         context = new AudioContext({ latencyHint: 'interactive' });
         session.context = context;
         await context.resume();
@@ -356,9 +378,25 @@ extension WebAudioSource: WKUIDelegate, WKNavigationDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        Diagnostics.log("web content process terminated (capturing=\(capturing), inWindow=\(webView.window != nil))")
         ready = false
+        loaded = false
         fail("web content process ended")
-        webView.loadHTMLString(Self.page, baseURL: Self.origin)
+        if webView.window != nil {
+            reloadPage()
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        Diagnostics.log("web view navigation failed: \(Diagnostics.describe(error))")
+        ready = false
+        loaded = false
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        Diagnostics.log("web view provisional navigation failed: \(Diagnostics.describe(error))")
+        ready = false
+        loaded = false
     }
 }
 

@@ -204,6 +204,28 @@ struct LifecycleTests {
         #expect(!controller.needsMicrophoneAccess)
     }
 
+    @Test func liveDictationResetOnControllerSwitchStartsCleanlyForNewController() async {
+        let first = FakeAudioSource()
+        let second = FakeAudioSource()
+        var sources = [first, second]
+        let dictation = LiveDictation(delivery: .asSpoken, refreshSamples: 8_000, engine: SpeechEngine()) {
+            sources.removeFirst()
+        }
+
+        await dictation.start()
+        #expect(dictation.phase == .listening)
+
+        // Simulate VC2.viewWillAppear overtaking VC1 while VC1 is still listening
+        dictation.cancel()
+        await dictation.start()
+        #expect(dictation.phase == .listening)
+        #expect(first.stopCalls >= 1)
+        #expect(second.startCalls == 1)
+
+        await dictation.stop()
+        #expect(dictation.phase == .idle)
+    }
+
     @Test func appBundleIncludesPrivacyManifestAndDefaultsDiagnosticAudioOff() {
         #expect(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy") != nil)
         #expect(Diagnostics.maxBytes <= 1_000_000)

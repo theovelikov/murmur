@@ -5,6 +5,7 @@ import UIKit
 final class KeyboardViewController: UIInputViewController {
     private static let microphone = WebAudioSource()
     private static weak var current: KeyboardViewController?
+    private static var appearanceToken: UInt64 = 0
     private static let dictation = LiveDictation(delivery: .asSpoken, refreshSamples: 8_000, engine: SpeechEngine()) { microphone }
     private var dictation: LiveDictation { Self.dictation }
     private var heartbeat: Task<Void, Never>?
@@ -45,7 +46,15 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        Self.appearanceToken &+= 1
+        let token = Self.appearanceToken
+        let switchedController = Self.current != nil && Self.current !== self
         Self.current = self
+        Self.dictation.cancelPolish()
+        if switchedController, Self.dictation.isActive {
+            Diagnostics.log("keyboard switched controller while active (\(Self.dictation.phase)); resetting stale session")
+            Self.dictation.cancel()
+        }
         Self.microphone.attach(to: view)
         typer = PhraseTyper()
         dictation.typePhrase = { [weak self] text, final in
@@ -69,11 +78,15 @@ final class KeyboardViewController: UIInputViewController {
         heartbeat = Task { [dictation] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5))
-                Diagnostics.log("keyboard alive: \(dictation.modelState), \(os_proc_available_memory() / 1_000_000) MB free")
+                Diagnostics.log("keyboard alive: \(dictation.modelState), phase=\(dictation.phase), \(os_proc_available_memory() / 1_000_000) MB free")
             }
         }
+        Diagnostics.log("keyboard appeared (switched=\(switchedController), phase=\(dictation.phase))")
         guard hasFullAccess else { return }
-        Task { [dictation] in await dictation.start() }
+        Task { [dictation] in
+            guard Self.appearanceToken == token else { return }
+            await dictation.start()
+        }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -81,10 +94,12 @@ final class KeyboardViewController: UIInputViewController {
         heartbeat?.cancel()
         heartbeat = nil
         guard Self.current === self else { return }
+        let token = Self.appearanceToken
         Self.dictation.cancelPolish()
+        Diagnostics.log("keyboard disappearing (phase=\(Self.dictation.phase))")
         Task { [weak self] in
             await Self.dictation.stop()
-            guard Self.current == nil || Self.current === self else { return }
+            guard Self.appearanceToken == token, Self.current == nil || Self.current === self else { return }
             Self.microphone.coolDown()
         }
     }
@@ -92,6 +107,7 @@ final class KeyboardViewController: UIInputViewController {
     override func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
         Diagnostics.log("keyboard memory warning, \(os_proc_available_memory() / 1_000_000) MB free")
+        Self.microphone.coolDown()
     }
 
     private func press(typingGuess: Bool, _ key: (UITextDocumentProxy) -> Void) {
