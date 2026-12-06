@@ -20,8 +20,12 @@
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Murmur listens while you dictate and turns your speech into text on this iPhone.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Murmur optionally uses Apple's on-device speech recognizer when selected in Settings.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIBackgroundModes</key>

@@ -16,6 +16,7 @@ struct SettingsView: View {
     @AppStorage(Preferences.polish, store: Preferences.store) private var polish = true
     @AppStorage(Preferences.polishModeKey, store: Preferences.store) private var polishMode = Preferences.PolishMode.auto.rawValue
     @AppStorage(Preferences.speechBackendKey, store: Preferences.store) private var speechBackend = Preferences.SpeechBackend.parakeet.rawValue
+    @AppStorage(Preferences.saveDiagnosticAudioKey, store: Preferences.store) private var saveDiagnosticAudio = false
     @AppStorage(Preferences.vocabulary, store: Preferences.store) private var vocabulary = ""
     @State private var apiKey = Keychain.apiKey ?? ""
 
@@ -71,6 +72,13 @@ struct SettingsView: View {
                     Text("Dictate from any app")
                 } footer: {
                     Text("For the keyboard, open Keyboards and turn on Murmur and Allow Full Access. It listens as soon as you switch to it; tap when done.")
+                }
+                Section {
+                    Toggle("Save recent recordings for debugging", isOn: $saveDiagnosticAudio)
+                } header: {
+                    Text("Privacy & Diagnostics")
+                } footer: {
+                    Text("Speech recognition runs 100% on this iPhone. Full Access is only used for the microphone and optional Claude polish when you enter an API key. Diagnostic recording is off by default and only keeps the last 12 clips locally on device.")
                 }
             }
             .navigationTitle("Settings")

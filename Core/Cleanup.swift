@@ -74,7 +74,8 @@ enum Cleanup {
         let cleanedWords = words(cleaned)
         guard !cleanedWords.isEmpty, !rawWords.isEmpty else { return nil }
         let ratio = Double(cleanedWords.count) / Double(rawWords.count)
-        guard ratio >= 0.4, cleanedWords.count <= rawWords.count + max(4, rawWords.count / 3) else { return nil }
+        let minRatio = rawWords.count >= 20 ? 0.72 : 0.5
+        guard ratio >= minRatio, cleanedWords.count <= rawWords.count + max(4, rawWords.count / 3) else { return nil }
         let known = Set(rawWords)
         let kept = cleanedWords.filter { word in
             known.contains(word) || word.allSatisfy(\.isNumber) || known.contains { soundsAlike($0, word) }

@@ -138,6 +138,36 @@ struct PauseDetectorTests {
         #expect(speechLevels.suffix(30).allSatisfy { $0 > 0.5 })
     }
 
+    @Test func noisyAmbientSceneRequiresHighConfidenceWhileForegroundSpeechPasses() {
+        var gate = ForegroundGate()
+        let busNoise = Self.buffer([(0.5, 0.03), (0.8, 0.05), (0.5, 0.03)]).slice(0..<28_800)
+        #expect(gate.confidenceNeeded(for: busNoise) == ForegroundGate.noisyBackground)
+        let foreground = Self.buffer([(0.3, 0.015), (0.8, 0.18), (0.3, 0.015)]).slice(0..<22_400)
+        #expect(gate.confidenceNeeded(for: foreground) == 0)
+    }
+
+    @Test func ultraQuietRoomHumIsRejectedEvenInQuietRoom() {
+        var gate = ForegroundGate()
+        #expect(gate.confidenceNeeded(for: Self.buffer([(0.2, 0.00004), (1.0, 0.004), (0.2, 0.00004)]).slice(0..<22_400)) == 0)
+        let roomHum = Self.buffer([(1.0, 0.00010)]).slice(0..<16_000)
+        #expect(gate.confidenceNeeded(for: roomHum) == nil)
+    }
+
+    @Test func waveDropsBackDownToQuietAfterSpeechStops() {
+        var loudness = LoudnessScale()
+        let pcm = { (amplitude: Float) -> AVAudioPCMBuffer in
+            let buffer = AVAudioPCMBuffer(pcmFormat: SpeechEngine.format, frameCapacity: 341)!
+            buffer.frameLength = 341
+            for index in 0..<341 { buffer.floatChannelData![0][index] = amplitude }
+            return buffer
+        }
+        for _ in 0..<20 { _ = loudness.level(of: pcm(0.0005)) }
+        let speaking = (0..<40).map { _ in loudness.level(of: pcm(0.02)) }
+        #expect(speaking.suffix(10).allSatisfy { $0 > 0.5 })
+        let silentAgain = (0..<20).map { _ in loudness.level(of: pcm(0.0005)) }
+        #expect(silentAgain.suffix(10).allSatisfy { $0 < 0.05 })
+    }
+
     @Test func remembersWhereSpeechLastSounded() {
         let samples = Self.buffer([(0.3, 0.001), (1.0, 0.1), (0.4, 0.001)])
         var detector = PauseDetector()

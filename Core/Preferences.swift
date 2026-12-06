@@ -30,7 +30,7 @@ enum Preferences {
         var id: String { rawValue }
         var label: String {
             switch self {
-            case .auto: "Claude + Apple On-Device"
+            case .auto: "Automatic (Claude or Apple)"
             case .onDevice: "Apple On-Device Only"
             case .off: "Off"
             }
@@ -43,6 +43,7 @@ enum Preferences {
     static let polish = "polish"
     static let polishModeKey = "polishMode"
     static let speechBackendKey = "speechBackend"
+    static let saveDiagnosticAudioKey = "saveDiagnosticAudio"
     static let vocabulary = "vocabulary"
 
     static func vocabularyTerms(_ text: String) -> [String] {
@@ -83,5 +84,9 @@ enum Preferences {
             return backend
         }
         return .parakeet
+    }
+
+    static var saveDiagnosticAudio: Bool {
+        Preferences.store.bool(forKey: saveDiagnosticAudioKey)
     }
 }

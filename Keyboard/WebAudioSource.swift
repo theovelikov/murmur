@@ -95,7 +95,7 @@ final class WebAudioSource: NSObject, AudioSource {
         let pcm = captured
         captured = Data()
         end()
-        if !pcm.isEmpty {
+        if !pcm.isEmpty, Preferences.saveDiagnosticAudio {
             Task.detached(priority: .utility) { Self.keep(pcm) }
         }
     }

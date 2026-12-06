@@ -91,7 +91,7 @@ struct ForegroundGate {
     static let quietShare: Float = 0.2
     static let whisperShare: Float = 0.06
     static let quietRoomWhisperShare: Float = 0.02
-    static let noisyBackground: Float = 0.78
+    static let noisyBackground: Float = 0.62
     static let sure: Float = 0.85
     private var loudest: Float = 0
 

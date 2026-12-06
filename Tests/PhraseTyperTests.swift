@@ -424,4 +424,28 @@ struct PhraseTyperTests {
         #expect(!applied)
         #expect(field.text == "Do you think it's worth having the alumn cleanup? Wait")
     }
+
+    @Test func polishSkipsWhenSelectionIsActiveOrNothingWasRecorded() {
+        let field = FakeField("Existing ")
+        var typer = PhraseTyper()
+        typer.startRecording()
+        let emptyApplied = typer.replaceRecording(with: "Something", in: field)
+        #expect(!emptyApplied)
+        typer.show("hello world.", final: true, in: field)
+        field.selection = "world"
+        let selectedApplied = typer.replaceRecording(with: "Hello, world.", in: field)
+        #expect(!selectedApplied)
+        #expect(field.text == "Existing hello world.")
+    }
+
+    @Test func polishFormatsMultiLineNumberedListInPlace() {
+        let field = FakeField()
+        var typer = PhraseTyper()
+        typer.startRecording()
+        typer.show("For example one test lists two check punctuation.", final: true, in: field)
+        let polished = "For example:\n\n1. Test lists.\n2. Check punctuation."
+        let applied = typer.replaceRecording(with: polished, in: field)
+        #expect(applied)
+        #expect(field.text == polished)
+    }
 }

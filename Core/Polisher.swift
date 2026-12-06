@@ -4,12 +4,23 @@ import FoundationModels
 #endif
 
 struct Polisher: Sendable {
-    private static let session: URLSession = {
+    private static let defaultSession: URLSession = {
         let config = URLSessionConfiguration.default
         config.waitsForConnectivity = false
         config.httpMaximumConnectionsPerHost = 2
         return URLSession(configuration: config)
     }()
+
+    private let session: URLSession
+    private let onDeviceOverride: (@Sendable (String, [String], String) async -> String?)?
+
+    init(
+        session: URLSession = Polisher.defaultSession,
+        onDevice: (@Sendable (String, [String], String) async -> String?)? = nil
+    ) {
+        self.session = session
+        self.onDeviceOverride = onDevice
+    }
 
     private struct Request: Encodable {
         struct SystemBlock: Encodable {
@@ -68,16 +79,38 @@ struct Polisher: Sendable {
         request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
         guard let encoded = try? JSONEncoder().encode(body) else { return nil }
         request.httpBody = encoded
-        guard let (data, response) = try? await Self.session.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let decoded = try? JSONDecoder().decode(Response.self, from: data),
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            Diagnostics.log("claude polish error: \(Diagnostics.describe(error))")
+            return nil
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+        guard status == 200 else {
+            Diagnostics.log("claude polish http \(status)")
+            return nil
+        }
+        guard let decoded = try? JSONDecoder().decode(Response.self, from: data),
               decoded.stop_reason != "refusal"
-        else { return nil }
+        else {
+            Diagnostics.log("claude polish refused or unreadable")
+            return nil
+        }
         let text = decoded.content.filter { $0.type == "text" }.compactMap(\.text).joined()
-        return Cleanup.accept(raw: raw, cleaned: text)
+        let accepted = Cleanup.accept(raw: raw, cleaned: text)
+        if accepted == nil {
+            Diagnostics.log("claude polish rejected by guard: \(text)")
+        }
+        return accepted
     }
 
     func polishOnDevice(_ raw: String, vocabulary: [String], contextBefore: String = "") async -> String? {
+        if let onDeviceOverride {
+            guard let response = await onDeviceOverride(raw, vocabulary, contextBefore) else { return nil }
+            return Cleanup.accept(raw: raw, cleaned: response)
+        }
         #if canImport(FoundationModels) && !targetEnvironment(simulator)
         guard SystemLanguageModel.default.isAvailable else { return nil }
         do {
@@ -99,7 +132,7 @@ struct Polisher: Sendable {
         apiKey: String?,
         mode: Preferences.PolishMode,
         contextBefore: String = "",
-        timeout: TimeInterval = 4.5
+        timeout: TimeInterval = 8
     ) async -> Result? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard mode != .off, Cleanup.words(trimmed).count >= 2 else { return nil }
@@ -107,6 +140,7 @@ struct Polisher: Sendable {
             if let cleaned = await polish(trimmed, vocabulary: vocabulary, apiKey: apiKey, contextBefore: contextBefore, timeout: timeout) {
                 return Result(text: cleaned, source: "claude")
             }
+            return nil
         }
         if let cleaned = await polishOnDevice(trimmed, vocabulary: vocabulary, contextBefore: contextBefore) {
             return Result(text: cleaned, source: "apple")

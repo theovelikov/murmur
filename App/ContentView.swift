@@ -256,13 +256,26 @@ private struct CallControls: View {
     @Binding var sheet: ContentView.Sheet?
     let onCopy: () -> Void
     @AppStorage(Preferences.polish, store: Preferences.store) private var polish = true
+    @AppStorage(Preferences.polishModeKey, store: Preferences.store) private var polishMode = Preferences.PolishMode.auto.rawValue
+
+    private var polishActive: Bool {
+        polishMode != Preferences.PolishMode.off.rawValue && (polishMode == Preferences.PolishMode.onDevice.rawValue || controller.hasPolishKey)
+    }
 
     var body: some View {
         GlassEffectContainer(spacing: 24) {
             Grid(horizontalSpacing: 30, verticalSpacing: 22) {
                 GridRow {
-                    CallButton(title: "polish", systemImage: "sparkles", active: polish && controller.hasPolishKey) {
-                        if controller.hasPolishKey { polish.toggle() } else { sheet = .settings }
+                    CallButton(title: "polish", systemImage: "sparkles", active: polishActive) {
+                        if polishMode == Preferences.PolishMode.off.rawValue {
+                            polishMode = Preferences.PolishMode.auto.rawValue
+                            polish = true
+                        } else if controller.hasPolishKey || polishMode == Preferences.PolishMode.onDevice.rawValue {
+                            polishMode = Preferences.PolishMode.off.rawValue
+                            polish = false
+                        } else {
+                            sheet = .settings
+                        }
                     }
                     CallButton(title: "recents", systemImage: "clock") { sheet = .recents }
                     CallButton(title: "settings", systemImage: "gearshape") { sheet = .settings }

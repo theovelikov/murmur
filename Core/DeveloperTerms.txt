@@ -16,6 +16,8 @@ LLM = L L M | LM
 LLMs = L L Ms | LMs
 Wispr Flow
 Superwhisper
+voice-to-text
+speech-to-text
 WhisperKit
 FluidAudio
 Deepgram

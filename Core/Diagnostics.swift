@@ -4,10 +4,19 @@ import Synchronization
 enum Diagnostics {
     private static let lock = Mutex(())
     private static let file = URL.documentsDirectory.appending(path: "murmur.log")
+    static let maxBytes = 512_000
 
     static func log(_ message: String) {
         let line = Data("\(Date.now.formatted(.iso8601.time(includingFractionalSeconds: true))) \(message)\n".utf8)
         lock.withLock { _ in
+            if let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int), size >= maxBytes,
+               let existing = try? Data(contentsOf: file) {
+                let tail = existing.suffix(maxBytes / 2)
+                var rotated = Data(tail)
+                rotated.append(line)
+                try? rotated.write(to: file, options: .atomic)
+                return
+            }
             guard let handle = try? FileHandle(forWritingTo: file) else {
                 try? line.write(to: file)
                 return
