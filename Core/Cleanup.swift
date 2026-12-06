@@ -35,10 +35,16 @@ enum Cleanup {
         no XML tags, no quotes, and no preamble.
         """
 
+    private static let contextualTerms = [
+        "Cursor", "Linear", "Stripe", "Notion", "Bun", "Deno", "Neon", "Convex", "Clerk",
+        "Resend", "Modal", "Railway", "Render", "Sonnet", "Haiku", "Opus", "Claude Code", "Whisper",
+    ]
+
     static func instructions(vocabulary: [String]) -> String {
-        guard !vocabulary.isEmpty else { return instructions }
         let names = vocabulary.map { TermCasing.parse($0).term }
-        return instructions + " The speaker often uses these names and terms: \(names.joined(separator: ", "))."
+        let combined = names + contextualTerms
+        guard !combined.isEmpty else { return instructions }
+        return instructions + " The speaker often uses these names and terms (only capitalize context-dependent words like Cursor, Linear, Stripe, Notion, Whisper, etc. when used as product/tech names): \(combined.joined(separator: ", "))."
     }
 
     static func onDeviceInstructions(vocabulary: [String]) -> String {

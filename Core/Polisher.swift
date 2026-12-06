@@ -4,7 +4,24 @@ import FoundationModels
 #endif
 
 struct Polisher: Sendable {
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.waitsForConnectivity = false
+        config.httpMaximumConnectionsPerHost = 2
+        return URLSession(configuration: config)
+    }()
+
     private struct Request: Encodable {
+        struct SystemBlock: Encodable {
+            struct CacheControl: Encodable {
+                let type = "ephemeral"
+            }
+
+            let type = "text"
+            let text: String
+            let cache_control = CacheControl()
+        }
+
         struct Message: Encodable {
             let role: String
             let content: String
@@ -15,8 +32,8 @@ struct Polisher: Sendable {
         }
 
         let model = "claude-opus-5-5"
-        let max_tokens = 4096
-        let system: String
+        let max_tokens: Int
+        let system: [SystemBlock]
         let messages: [Message]
         let output_config = OutputConfig(effort: "low")
         let fallbacks = "default"
@@ -39,7 +56,8 @@ struct Polisher: Sendable {
 
     func polish(_ raw: String, vocabulary: [String], apiKey: String, contextBefore: String = "", timeout: TimeInterval = 10) async -> String? {
         let body = Request(
-            system: Cleanup.instructions(vocabulary: vocabulary),
+            max_tokens: max(128, min(2048, raw.count * 2)),
+            system: [.init(text: Cleanup.instructions(vocabulary: vocabulary))],
             messages: [.init(role: "user", content: Cleanup.prompt(for: raw, contextBefore: contextBefore))]
         )
         var request = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!, timeoutInterval: timeout)
@@ -50,7 +68,7 @@ struct Polisher: Sendable {
         request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
         guard let encoded = try? JSONEncoder().encode(body) else { return nil }
         request.httpBody = encoded
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
+        guard let (data, response) = try? await Self.session.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200,
               let decoded = try? JSONDecoder().decode(Response.self, from: data),
               decoded.stop_reason != "refusal"

@@ -90,6 +90,7 @@ struct ForegroundGate {
     static let share: Float = 0.35
     static let quietShare: Float = 0.2
     static let whisperShare: Float = 0.06
+    static let quietRoomWhisperShare: Float = 0.02
     static let noisyBackground: Float = 0.78
     static let sure: Float = 0.85
     private var loudest: Float = 0
@@ -104,7 +105,8 @@ struct ForegroundGate {
             return floor > 0.01 && level > floor * 1.05 && level < floor * 8 ? Self.noisyBackground : 0
         }
         if level >= loudest * Self.quietShare { return Self.sure }
-        if level >= loudest * Self.whisperShare, level >= max(floor * 4, 0.00018) { return Self.sure }
+        let minShare = floor <= 0.0002 ? Self.quietRoomWhisperShare : Self.whisperShare
+        if level >= loudest * minShare, level >= max(floor * 4, 0.00018) { return Self.sure }
         return nil
     }
 

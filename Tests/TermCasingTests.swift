@@ -8,4 +8,10 @@ struct TermCasingTests {
         #expect(casing.apply(to: "Pull request for zod") == "Pull request for zod")
         #expect(casing.apply(to: "a useEffects call") == "a useEffects call")
     }
+
+    @Test func developerGlossaryFixesAcronymsWithoutCorruptingEverydayWords() {
+        let casing = TermCasing(Preferences.developerTerms)
+        #expect(casing.apply(to: "Does T three code use an LM over M C P?") == "Does T3 Code use an LLM over MCP?")
+        #expect(casing.apply(to: "move the cursor in a linear whisper") == "move the cursor in a linear whisper")
+    }
 }

@@ -93,6 +93,13 @@ struct PauseDetectorTests {
         #expect(ForegroundGate.voiceLevel(boosted) > 0.03)
     }
 
+    @Test func catchesVerySoftWhisperInQuietRoomAfterLoudNormalSpeech() {
+        var gate = ForegroundGate()
+        #expect(gate.confidenceNeeded(for: Self.buffer([(0.2, 0.00007), (1.2, 0.006), (0.2, 0.00007)]).slice(0..<25_600)) == 0)
+        let softWhisper = Self.buffer([(0.4, 0.00007), (0.6, 0.00033), (0.4, 0.00007)]).slice(0..<22_400)
+        #expect(gate.confidenceNeeded(for: softWhisper) == ForegroundGate.sure)
+    }
+
     @Test func boostsAQuietPhraseToSpeakingLevelButLeavesSpeechAlone() {
         let quiet = Self.buffer([(1.0, 0.01)])
         let loud = Self.buffer([(1.0, 0.2)])

@@ -4,9 +4,27 @@ Codex
 OpenAI
 ChatGPT
 Gemini
-LLM = L L M
-LLMs = L L Ms
+DeepSeek
+Grok
+xAI
+Perplexity
+OpenRouter
+Antigravity
+T3 Code = T 3 Code | T three code
+MCP = M C P
+LLM = L L M | LM
+LLMs = L L Ms | LMs
 Wispr Flow
+Superwhisper
+WhisperKit
+FluidAudio
+Deepgram
+ElevenLabs
+AssemblyAI
+LiveKit
+Ollama
+vLLM
+LangGraph
 JSON
 YAML
 TOML
@@ -85,7 +103,18 @@ Python
 pytest
 SwiftUI
 SwiftData
+SwiftTesting
+UIKit
+AppKit
+WKWebView
+AVAudioEngine
+CoreAudio
+SpeechAnalyzer
+FoundationModels
+AppIntents
+LiveActivity
 Xcode = X code
+XcodeGen
 TestFlight
 Core ML
 Neural Engine
@@ -126,3 +155,18 @@ SvelteKit
 Nuxt
 Storybook
 Vitest
+GitLab
+Figma
+Raycast
+PostHog
+Sentry
+Upstash
+Fly.io
+DuckDB
+ClickHouse
+BigQuery
+Snowflake
+Databricks
+ArgoCD
+Pydantic
+GitHub Copilot

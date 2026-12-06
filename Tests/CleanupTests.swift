@@ -16,9 +16,22 @@ struct CleanupTests {
          "I think there were some awkward periods, punctuation, and grammatical mistakes in that transcription."),
         ("Do you think it's worth having the alumn cleanup?",
          "Do you think it's worth having the LLM cleanup?"),
+        ("Look, take him back. It seems like that LM did a good traveller? Transcribing that and correcting a mistake.",
+         "Look, take it back. It seems like that LLM did a good job transcribing that and correcting a mistake."),
+        ("There's one error I said okay I take it back not look take it back but like overall mint good. Like for example one I would like to see how it does the making list two I want to see if it properly punctuates stuff.",
+         "There's one error: I said \"Okay, I take it back,\" not \"Look, take it back.\" But like, overall, mint, good. Like, for example:\n\n1. I would like to see how it does the making list.\n2. I want to see if it properly punctuates stuff."),
     ])
     func acceptsRealCleanups(raw: String, cleaned: String) {
         #expect(Cleanup.accept(raw: raw, cleaned: cleaned) == cleaned)
+    }
+
+    @Test func instructionsIncludeGlossaryAndContextualTerms() {
+        let prompt = Cleanup.instructions(vocabulary: Preferences.developerTerms)
+        #expect(prompt.contains("T3 Code"))
+        #expect(prompt.contains("LLM"))
+        #expect(prompt.contains("MCP"))
+        #expect(prompt.contains("Cursor"))
+        #expect(prompt.contains("Linear"))
     }
 
     @Test func promptIncludesSurroundingContextWhenProvided() {
