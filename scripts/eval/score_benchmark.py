@@ -137,14 +137,18 @@ def audit_app_store(repo: Path):
     check("App NSMicrophoneUsageDescription", "NSMicrophoneUsageDescription" in app_plist, "App/Info.plist")
     check("App NSSpeechRecognitionUsageDescription", "NSSpeechRecognitionUsageDescription" in app_plist, "App/Info.plist")
     check("App ITSAppUsesNonExemptEncryption", "ITSAppUsesNonExemptEncryption" in app_plist, "App/Info.plist")
+    check("App UIRequiresFullScreen", "UIRequiresFullScreen" in app_plist, "App/Info.plist")
     check("Keyboard NSMicrophoneUsageDescription", "NSMicrophoneUsageDescription" in kb_plist, "Keyboard/Info.plist")
     check("Keyboard NSSpeechRecognitionUsageDescription", "NSSpeechRecognitionUsageDescription" in kb_plist, "Keyboard/Info.plist")
     check("Messages NSMicrophoneUsageDescription", "NSMicrophoneUsageDescription" in msg_plist, "Messages/Info.plist")
+    check("Messages NSSpeechRecognitionUsageDescription", "NSSpeechRecognitionUsageDescription" in msg_plist, "Messages/Info.plist")
 
     privacy_manifest = repo / "Core/PrivacyInfo.xcprivacy"
+    brand_casing = repo / "Core/BrandCasing.txt"
     pbxproj = (repo / "Murmur.xcodeproj/project.pbxproj").read_text()
     check("PrivacyInfo.xcprivacy present", privacy_manifest.exists(), "Core/PrivacyInfo.xcprivacy")
-    check("PrivacyInfo.xcprivacy bundled in Xcode targets", pbxproj.count("PrivacyInfo.xcprivacy in Resources") >= 3, "Murmur.xcodeproj/project.pbxproj")
+    check("PrivacyInfo.xcprivacy bundled in all 4 app/extension targets", pbxproj.count("PrivacyInfo.xcprivacy in Resources") >= 4, "Murmur.xcodeproj/project.pbxproj")
+    check("BrandCasing.txt present & bundled", brand_casing.exists() and pbxproj.count("BrandCasing.txt in Resources") >= 3, "Core/BrandCasing.txt")
     if privacy_manifest.exists():
         manifest_text = privacy_manifest.read_text()
         check("Privacy manifest declares UserDefaults CA92.1", "CA92.1" in manifest_text, "Core/PrivacyInfo.xcprivacy")
@@ -160,8 +164,8 @@ def audit_app_store(repo: Path):
         "Core/Diagnostics.swift",
     )
     check(
-        "Settings explains Full Access & privacy",
-        "Privacy" in settings or "privacy" in settings,
+        "Settings explains Full Access & privacy policy",
+        "PrivacyPolicyView" in settings and "OnboardingView" in settings,
         "App/SettingsView.swift",
     )
 

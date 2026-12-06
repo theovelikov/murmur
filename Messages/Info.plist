@@ -29,5 +29,7 @@
 	</dict>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Murmur listens while you dictate and types your words into the message.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Murmur optionally uses Apple's on-device speech recognizer when selected in Settings.</string>
 </dict>
 </plist>

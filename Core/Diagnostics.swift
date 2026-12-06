@@ -27,6 +27,14 @@ enum Diagnostics {
         }
     }
 
+    static func clearAll() {
+        lock.withLock { _ in
+            try? FileManager.default.removeItem(at: file)
+            let recordings = URL.documentsDirectory.appending(path: "recordings")
+            try? FileManager.default.removeItem(at: recordings)
+        }
+    }
+
     static func describe(_ error: Error) -> String {
         let error = error as NSError
         return "\(error.domain) \(error.code) \(fourCharacterCode(error.code)) \(error.localizedDescription) \(error.userInfo)"

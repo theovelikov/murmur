@@ -168,7 +168,11 @@ final class LiveDictation {
             if let result {
                 let elapsed = Int((ContinuousClock.now - started) / .milliseconds(1))
                 if stitchedPrefix.isEmpty, self.applySegmentPolish(remaining, result.text) {
-                    Diagnostics.log("polish-live [\(result.source) \(elapsed) ms]: \(result.text == remaining ? "unchanged" : "\(remaining) -> \(result.text)")")
+                    if Preferences.saveDiagnosticAudio {
+                        Diagnostics.log("polish-live [\(result.source) \(elapsed) ms]: \(result.text == remaining ? "unchanged" : "\(remaining) -> \(result.text)")")
+                    } else {
+                        Diagnostics.log("polish-live [\(result.source) \(elapsed) ms]: \(result.text == remaining ? "unchanged" : "updated")")
+                    }
                 } else {
                     self.cachedSegments.append((raw: remaining, polished: result.text))
                     Diagnostics.log("polish-cached [\(result.source) \(elapsed) ms]: \(remaining.count) chars")
@@ -231,7 +235,11 @@ final class LiveDictation {
             let elapsed = Int((ContinuousClock.now - started) / .milliseconds(1))
             if combined != rawSegment {
                 let applied = self.applySegmentPolish(rawSegment, combined)
-                Diagnostics.log("polish [\(source) \(elapsed) ms, applied=\(applied)]: \(rawSegment) -> \(combined)")
+                if Preferences.saveDiagnosticAudio {
+                    Diagnostics.log("polish [\(source) \(elapsed) ms, applied=\(applied)]: \(rawSegment) -> \(combined)")
+                } else {
+                    Diagnostics.log("polish [\(source) \(elapsed) ms, applied=\(applied)]")
+                }
             } else {
                 _ = self.applySegmentPolish(rawSegment, combined)
                 Diagnostics.log("polish [\(source) \(elapsed) ms]: unchanged")

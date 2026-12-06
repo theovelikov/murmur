@@ -12,7 +12,10 @@ if CommandLine.arguments[1] == "reformat" {
 
 let clips = URL(fileURLWithPath: CommandLine.arguments[1])
 let models = URL(fileURLWithPath: CommandLine.arguments[2])
-let terms = try String(contentsOfFile: CommandLine.arguments[3], encoding: .utf8).split(separator: "\n").map(String.init).filter { !$0.isEmpty }
+let termsURL = URL(fileURLWithPath: CommandLine.arguments[3])
+let terms = try String(contentsOf: termsURL, encoding: .utf8).split(separator: "\n").map(String.init).filter { !$0.isEmpty }
+let brandsURL = termsURL.deletingLastPathComponent().appending(path: "BrandCasing.txt")
+let brands = (try? String(contentsOf: brandsURL, encoding: .utf8).split(separator: "\n").map(String.init).filter { !$0.isEmpty }) ?? []
 let output = URL(fileURLWithPath: CommandLine.arguments[4])
 
 let minimumSamples = 4_800
@@ -44,7 +47,7 @@ let booster = try await VocabularyBoostingSession(
     ctcModels: ctcModels,
     thresholds: .init(cbw: ProcessInfo.processInfo.environment["BOOST_CBW"].flatMap(Float.init) ?? 1)
 )
-let casing = TermCasing(terms)
+let casing = TermCasing(terms, brands: brands)
 
 func recognize(_ audio: [Float]) async throws -> (text: String, confidence: Float) {
     let audio = ForegroundGate.boosted(audio)

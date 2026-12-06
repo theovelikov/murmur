@@ -62,12 +62,32 @@ struct PauseDetector {
 }
 
 struct TermCasing: Sendable {
+    private let exactFixes: [String: String]
     private let fixes: [(pattern: NSRegularExpression, term: String)]
+    private static let tokenPattern = try! NSRegularExpression(pattern: "(?<![\\w.])[A-Za-z0-9]+(?:[.\\-][A-Za-z0-9]+)*(?![\\w])")
 
-    init(_ entries: [String]) {
-        fixes = entries.map(Self.parse).flatMap { term, aliases in
-            ((term.dropFirst().contains(where: \.isUppercase) ? [term] : []) + aliases).map { (spelling: $0, term: term) }
-        }.compactMap { spelling, term in
+    init(_ entries: [String], brands: [String] = []) {
+        var exact: [String: String] = [:]
+        for brand in brands {
+            let trimmed = brand.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, !trimmed.contains(" ") else { continue }
+            exact[trimmed.lowercased()] = trimmed
+        }
+        var regexPairs: [(spelling: String, term: String)] = []
+        for entry in entries {
+            let (term, aliases) = Self.parse(entry)
+            let spellings = (term.dropFirst().contains(where: \.isUppercase) ? [term] : []) + aliases
+            for spelling in spellings {
+                if !spelling.contains(" "), !term.contains(" "),
+                   spelling.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" }) {
+                    exact[spelling.lowercased()] = term
+                } else {
+                    regexPairs.append((spelling: spelling, term: term))
+                }
+            }
+        }
+        exactFixes = exact
+        fixes = regexPairs.compactMap { spelling, term in
             let pattern = "(?<![\\w.])" + NSRegularExpression.escapedPattern(for: spelling) + "(?![\\w])"
             return (try? NSRegularExpression(pattern: pattern, options: .caseInsensitive)).map { ($0, term) }
         }
@@ -80,7 +100,22 @@ struct TermCasing: Sendable {
     }
 
     func apply(to text: String) -> String {
-        fixes.reduce(text) { text, fix in
+        var result = text
+        if !exactFixes.isEmpty, !result.isEmpty {
+            let ns = result as NSString
+            let matches = Self.tokenPattern.matches(in: result, range: NSRange(location: 0, length: ns.length))
+            if !matches.isEmpty {
+                let mutable = NSMutableString(string: result)
+                for match in matches.reversed() {
+                    let token = ns.substring(with: match.range)
+                    if let replacement = exactFixes[token.lowercased()], replacement != token {
+                        mutable.replaceCharacters(in: match.range, with: replacement)
+                    }
+                }
+                result = mutable as String
+            }
+        }
+        return fixes.reduce(result) { text, fix in
             fix.pattern.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: NSRegularExpression.escapedTemplate(for: fix.term))
         }
     }

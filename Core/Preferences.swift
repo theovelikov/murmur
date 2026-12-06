@@ -44,6 +44,7 @@ enum Preferences {
     static let polishModeKey = "polishMode"
     static let speechBackendKey = "speechBackend"
     static let saveDiagnosticAudioKey = "saveDiagnosticAudio"
+    static let hasCompletedOnboardingKey = "hasCompletedOnboarding"
     static let vocabulary = "vocabulary"
 
     static func vocabularyTerms(_ text: String) -> [String] {
@@ -57,6 +58,13 @@ enum Preferences {
               let text = try? String(contentsOf: url, encoding: .utf8)
         else { return [] }
         return vocabularyTerms(text)
+    }()
+
+    static let brandTerms: [String] = {
+        guard let url = Bundle.main.url(forResource: "BrandCasing", withExtension: "txt"),
+              let text = try? String(contentsOf: url, encoding: .utf8)
+        else { return [] }
+        return text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }()
 
     static var personalTerms: [String] {
@@ -88,5 +96,9 @@ enum Preferences {
 
     static var saveDiagnosticAudio: Bool {
         Preferences.store.bool(forKey: saveDiagnosticAudioKey)
+    }
+
+    static var hasCompletedOnboarding: Bool {
+        Preferences.store.bool(forKey: hasCompletedOnboardingKey)
     }
 }

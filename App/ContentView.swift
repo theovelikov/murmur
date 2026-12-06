@@ -3,10 +3,17 @@ import SwiftUI
 struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(Preferences.autoStart, store: Preferences.store) private var autoStart = true
+    @AppStorage(Preferences.hasCompletedOnboardingKey, store: Preferences.store) private var hasCompletedOnboarding = false
     @State private var sheet: Sheet?
     @State private var copied = false
     @State private var showOriginal = false
+    @State private var showingOnboarding = false
     private let controller = DictationController.shared
+
+    private var isAutomatedTest: Bool {
+        UserDefaults.standard.string(forKey: "MURMUR_AUDIO_FILE") != nil
+            || UserDefaults.standard.string(forKey: "MURMUR_DRAWER_TEST") != nil
+    }
 
     enum Sheet: Identifiable {
         case recents
@@ -41,8 +48,20 @@ struct ContentView: View {
             }
             .tint(Color(red: 0.949, green: 0.549, blue: 0.733))
         }
+        .sheet(isPresented: $showingOnboarding) {
+            OnboardingView()
+        }
         .onChange(of: scenePhase, initial: true) { _, phase in
-            guard phase == .active, autoStart, !controller.isRecording, controller.phase != .finishing else { return }
+            guard phase == .active else { return }
+            if !hasCompletedOnboarding, !isAutomatedTest {
+                showingOnboarding = true
+                return
+            }
+            guard autoStart, !controller.isRecording, controller.phase != .finishing else { return }
+            Task { await controller.start(automatic: true) }
+        }
+        .onChange(of: hasCompletedOnboarding) { _, done in
+            guard done, scenePhase == .active, autoStart, !controller.isRecording, controller.phase != .finishing else { return }
             Task { await controller.start(automatic: true) }
         }
         .onChange(of: controller.current?.id) { showOriginal = false }

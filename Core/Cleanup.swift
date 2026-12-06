@@ -37,7 +37,11 @@ enum Cleanup {
 
     private static let contextualTerms = [
         "Cursor", "Linear", "Stripe", "Notion", "Bun", "Deno", "Neon", "Convex", "Clerk",
-        "Resend", "Modal", "Railway", "Render", "Sonnet", "Haiku", "Opus", "Claude Code", "Whisper",
+        "Resend", "Modal", "Railway", "Render", "Sonnet", "Haiku", "Opus", "Claude", "Claude Code",
+        "Codex", "Whisper", "Wispr Flow", "Ollama", "Figma", "Loom", "Miro", "Slack", "Discord",
+        "Zoom", "Teams", "Chrome", "Safari", "Arc", "Brave", "Signal", "Telegram", "Apple",
+        "Google", "Amazon", "Meta", "Netflix", "Spotify", "Uber", "Lyft", "Airbnb", "Venmo",
+        "Zelle", "Chase", "Target", "Costco", "Trader Joe's", "Whole Foods", "Starbucks", "Chipotle",
     ]
 
     static func instructions(vocabulary: [String]) -> String {

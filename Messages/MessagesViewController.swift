@@ -20,12 +20,6 @@ final class MessagesViewController: MSMessagesAppViewController {
         view.addSubview(host.view)
         host.didMove(toParent: self)
         dictation.warmUp()
-        Thread.detachNewThread {
-            while true {
-                Thread.sleep(forTimeInterval: 5)
-                Diagnostics.log("thread alive, \(os_proc_available_memory() / 1_000_000) MB free")
-            }
-        }
         Task { [dictation] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5))

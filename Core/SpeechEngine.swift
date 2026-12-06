@@ -216,7 +216,7 @@ final class SpeechEngine {
         state = .ready
         Diagnostics.log("engine active: apple speech (\(locale.identifier))")
         let (passes, continuation) = AsyncStream<Pass>.makeStream()
-        let casing = TermCasing(vocabulary)
+        let casing = TermCasing(vocabulary, brands: Preferences.brandTerms)
         let tidy = { (text: String) in SpokenText.format(casing.apply(to: text)) }
         recording.finishHook = {
             inputContinuation.finish()
@@ -236,7 +236,11 @@ final class SpeechEngine {
                     if result.isFinal {
                         if recording.finished { formatted = SpokenText.ending(formatted) }
                         if !raw.isEmpty {
-                            Diagnostics.log("phrase [apple]: \(raw) -> \(formatted)")
+                            if Preferences.saveDiagnosticAudio {
+                                Diagnostics.log("phrase [apple]: \(raw) -> \(formatted)")
+                            } else {
+                                Diagnostics.log("phrase [apple]: \(raw.split(separator: " ").count) words")
+                            }
                         }
                         continuation.yield(Pass(text: formatted, final: true))
                     } else if !formatted.isEmpty {
@@ -273,7 +277,7 @@ final class SpeechEngine {
         Diagnostics.log("engine active: parakeet 110m")
         let (passes, continuation) = AsyncStream<Pass>.makeStream()
         let recognizer = recognizer
-        let casing = TermCasing(vocabulary)
+        let casing = TermCasing(vocabulary, brands: Preferences.brandTerms)
         let tidy = { (text: String) in SpokenText.format(casing.apply(to: text)) }
         recording.live = Task {
             defer { continuation.finish() }
@@ -301,7 +305,11 @@ final class SpeechEngine {
                             text = tidy(kept)
                             if finished, cut >= end { text = SpokenText.ending(text) }
                             if !recognized.text.isEmpty {
-                                Diagnostics.log("phrase [parakeet \(String(format: "%.2f", recognized.confidence))/\(String(format: "%.2f", needed))]: \(recognized.text) -> \(text)")
+                                if Preferences.saveDiagnosticAudio {
+                                    Diagnostics.log("phrase [parakeet \(String(format: "%.2f", recognized.confidence))/\(String(format: "%.2f", needed))]: \(recognized.text) -> \(text)")
+                                } else {
+                                    Diagnostics.log("phrase [parakeet \(String(format: "%.2f", recognized.confidence))/\(String(format: "%.2f", needed))]: \(recognized.text.split(separator: " ").count) words")
+                                }
                             }
                         }
                     }

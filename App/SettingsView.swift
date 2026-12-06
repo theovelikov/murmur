@@ -19,6 +19,15 @@ struct SettingsView: View {
     @AppStorage(Preferences.saveDiagnosticAudioKey, store: Preferences.store) private var saveDiagnosticAudio = false
     @AppStorage(Preferences.vocabulary, store: Preferences.store) private var vocabulary = ""
     @State private var apiKey = Keychain.apiKey ?? ""
+    @State private var showingSetupGuide = false
+    @State private var showingPrivacyPolicy = false
+    @State private var clearedDiagnostics = false
+
+    private var appVersion: String {
+        let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
+        return "Murmur \(short) (\(build))"
+    }
 
     var body: some View {
         NavigationStack {
@@ -40,12 +49,14 @@ struct SettingsView: View {
                     .onChange(of: polishMode) { _, mode in
                         polish = mode != Preferences.PolishMode.off.rawValue
                     }
-                    SecureField("Anthropic API key", text: $apiKey)
+                    SecureField("Anthropic API key (Optional)", text: $apiKey)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .onChange(of: apiKey) { Keychain.save(apiKey: apiKey) }
+                } header: {
+                    Text("Text Polish")
                 } footer: {
-                    Text(apiKey.isEmpty ? "Without an API key, Murmur polishes on-device with Apple Intelligence when available. Add an Anthropic API key for Claude polish." : "Speech streams live on this iPhone, then Claude (or Apple Intelligence offline) cleans up mishearings, stumbles, and punctuation in place.")
+                    Text(apiKey.isEmpty ? "Murmur works 100% offline out of the box using on-device models (and Apple Intelligence when available). Optionally add your own Anthropic API key for Claude Haiku polish." : "Speech streams live on this iPhone, then Claude Haiku cleans up mishearings, stumbles, and punctuation in place.")
                 }
                 Section {
                     TextField("Names, jargon, product names", text: $vocabulary, axis: .vertical)
@@ -55,11 +66,18 @@ struct SettingsView: View {
                 } header: {
                     Text("Words Murmur should know")
                 } footer: {
-                    Text("One per line or separated by commas. Murmur already knows about 125 common developer terms; add your own names, hosts and project words here.")
+                    Text("One per line or separated by commas. Murmur already knows common developer terms and over 1,600 brand names; add your own names, hosts, and project words here.")
                 }
                 Section {
                     Button {
-                        UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
+                        showingSetupGuide = true
+                    } label: {
+                        Label("Keyboard setup guide", systemImage: "checklist")
+                    }
+                    Button {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
                     } label: {
                         Label("Turn on the Murmur keyboard", systemImage: "keyboard")
                     }
@@ -74,11 +92,22 @@ struct SettingsView: View {
                     Text("For the keyboard, open Keyboards and turn on Murmur and Allow Full Access. It listens as soon as you switch to it; tap when done.")
                 }
                 Section {
+                    Button {
+                        showingPrivacyPolicy = true
+                    } label: {
+                        Label("Privacy Policy", systemImage: "hand.raised")
+                    }
                     Toggle("Save recent recordings for debugging", isOn: $saveDiagnosticAudio)
+                    Button(role: .destructive) {
+                        Diagnostics.clearAll()
+                        clearedDiagnostics = true
+                    } label: {
+                        Text(clearedDiagnostics ? "Diagnostic Data Cleared" : "Clear Local Diagnostic Data")
+                    }
                 } header: {
                     Text("Privacy & Diagnostics")
                 } footer: {
-                    Text("Speech recognition runs 100% on this iPhone. Full Access is only used for the microphone and optional Claude polish when you enter an API key. Diagnostic recording is off by default and only keeps the last 12 clips locally on device.")
+                    Text("Speech recognition runs 100% on this iPhone. Full Access is only used for the microphone and optional Claude polish when you enter an API key. Diagnostic recording is off by default and only keeps the last 12 clips locally on device.\n\n\(appVersion)")
                 }
             }
             .navigationTitle("Settings")
@@ -87,6 +116,12 @@ struct SettingsView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
+            }
+            .sheet(isPresented: $showingSetupGuide) {
+                OnboardingView()
+            }
+            .sheet(isPresented: $showingPrivacyPolicy) {
+                PrivacyPolicyView()
             }
         }
     }

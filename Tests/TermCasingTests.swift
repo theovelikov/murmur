@@ -10,8 +10,10 @@ struct TermCasingTests {
     }
 
     @Test func developerGlossaryFixesAcronymsWithoutCorruptingEverydayWords() {
-        let casing = TermCasing(Preferences.developerTerms)
+        let casing = TermCasing(Preferences.developerTerms, brands: Preferences.brandTerms)
         #expect(casing.apply(to: "Does T three code use an LM over M C P?") == "Does T3 Code use an LLM over MCP?")
         #expect(casing.apply(to: "move the cursor in a linear whisper") == "move the cursor in a linear whisper")
+        #expect(casing.apply(to: "check youtube, github, airbnb, spotify, and 1password on my iphone.") == "check YouTube, GitHub, Airbnb, Spotify, and 1Password on my iPhone.")
+        #expect(Preferences.brandTerms.count > 1000)
     }
 }
