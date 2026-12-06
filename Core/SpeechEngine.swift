@@ -36,7 +36,7 @@ final class SpeechEngine {
     @ObservationIgnored private var readyBooster: Booster?
     @ObservationIgnored private var recording: Recording?
     @ObservationIgnored private var appleLocale: Locale?
-    @ObservationIgnored private var appleChecked = false
+    @ObservationIgnored private var appleDownloading = false
     @ObservationIgnored private var appleUnavailable = false
 
     nonisolated static let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
@@ -102,8 +102,7 @@ final class SpeechEngine {
     private func checkAppleSpeech() async -> Bool {
         #if canImport(Speech) && !targetEnvironment(simulator)
         if appleUnavailable { return false }
-        if appleChecked { return appleLocale != nil }
-        appleChecked = true
+        if appleLocale != nil { return true }
         guard SpeechTranscriber.isAvailable else {
             Diagnostics.log("apple speech unavailable on this device")
             appleUnavailable = true
@@ -126,17 +125,24 @@ final class SpeechEngine {
             appleLocale = locale
             return true
         }
-        if status == .supported {
-            Task.detached(priority: .utility) {
+        if status == .supported, !appleDownloading {
+            appleDownloading = true
+            Task.detached(priority: .utility) { [weak self] in
                 do {
                     _ = try? await AssetInventory.reserve(locale: locale)
                     if let request = try await AssetInventory.assetInstallationRequest(supporting: [probe]) {
                         try await request.downloadAndInstall()
                         Diagnostics.log("apple speech asset installed for \(locale.identifier)")
+                        await MainActor.run {
+                            self?.appleLocale = locale
+                            self?.appleDownloading = false
+                        }
+                        return
                     }
                 } catch {
                     Diagnostics.log("apple speech asset download failed: \(Diagnostics.describe(error))")
                 }
+                await MainActor.run { self?.appleDownloading = false }
             }
         }
         return false

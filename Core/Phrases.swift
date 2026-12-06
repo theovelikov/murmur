@@ -40,7 +40,7 @@ struct PauseDetector {
             recent.append(level)
             if recent.count > Self.floorWindows { recent.removeFirst() }
             let floor = recent.min() ?? level
-            if level > max(floor * 3, 0.001) {
+            if level > max(floor * 3.5, 0.00015) {
                 heardSpeech = true
                 quietWindows = 0
                 lastSpeech = scanned
@@ -89,34 +89,48 @@ struct TermCasing: Sendable {
 struct ForegroundGate {
     static let share: Float = 0.35
     static let quietShare: Float = 0.2
+    static let whisperShare: Float = 0.06
+    static let noisyBackground: Float = 0.78
     static let sure: Float = 0.85
     private var loudest: Float = 0
 
     mutating func confidenceNeeded(for audio: [Float]) -> Float? {
-        let level = Self.voiceLevel(audio)
+        let levels = Self.windowLevels(audio)
+        guard !levels.isEmpty else { return nil }
+        let level = levels[max(0, levels.count - 2)]
+        let floor = levels[0]
         loudest = max(loudest, level)
-        if level >= loudest * Self.share { return 0 }
-        return level >= loudest * Self.quietShare ? Self.sure : nil
+        if level >= loudest * Self.share {
+            return floor > 0.01 && level > floor * 1.05 && level < floor * 8 ? Self.noisyBackground : 0
+        }
+        if level >= loudest * Self.quietShare { return Self.sure }
+        if level >= loudest * Self.whisperShare, level >= max(floor * 4, 0.00018) { return Self.sure }
+        return nil
     }
 
     static func boosted(_ audio: [Float]) -> [Float] {
         let level = voiceLevel(audio)
-        guard level > 0 else { return audio }
+        guard level >= 0.00012 else { return audio }
         let gain = min(maximumGain, spokenLevel / level)
         return gain >= minimumGain ? audio.map { max(-1, min(1, $0 * gain)) } : audio
     }
 
     private static let spokenLevel: Float = 0.1
     private static let minimumGain: Float = 2
-    private static let maximumGain: Float = 20
+    private static let maximumGain: Float = 150
 
     static func voiceLevel(_ audio: [Float]) -> Float {
-        let window = PauseDetector.window
-        let levels = stride(from: 0, through: audio.count - window, by: window).map { start in
-            (audio[start..<start + window].reduce(0) { $0 + $1 * $1 } / Float(window)).squareRoot()
-        }.sorted()
+        let levels = windowLevels(audio)
         guard !levels.isEmpty else { return 0 }
         return levels[max(0, levels.count - 2)]
+    }
+
+    private static func windowLevels(_ audio: [Float]) -> [Float] {
+        let window = PauseDetector.window
+        guard audio.count >= window else { return [] }
+        return stride(from: 0, through: audio.count - window, by: window).map { start in
+            (audio[start..<start + window].reduce(0) { $0 + $1 * $1 } / Float(window)).squareRoot()
+        }.sorted()
     }
 }
 

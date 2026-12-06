@@ -85,10 +85,8 @@ final class KeyboardViewController: UIInputViewController {
         heartbeat = nil
         guard Self.current === self else { return }
         Self.dictation.cancelPolish()
-        Task { [weak self] in
+        Task {
             await Self.dictation.stop()
-            guard Self.current == nil || Self.current === self else { return }
-            Self.microphone.coolDown()
         }
     }
 

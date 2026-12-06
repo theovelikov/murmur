@@ -27,6 +27,14 @@ struct CleanupTests {
         #expect(prompt.contains("<transcript>\nsounds good\n</transcript>"))
     }
 
+    @Test func stripsXmlTagsAndCodeFencesFromModelResponses() {
+        let raw = "Alright, let's try this thing. Seems like it's working well so far."
+        let wrapped = "<clean_transcript>\nAlright, let's try this thing. Seems like it's working well so far.\n</clean_transcript>"
+        #expect(Cleanup.accept(raw: raw, cleaned: wrapped) == raw)
+        let fenced = "```\n<transcript>\n\(raw)\n</transcript>\n```"
+        #expect(Cleanup.accept(raw: raw, cleaned: fenced) == raw)
+    }
+
     @Test func rejectsAnAnswerInsteadOfACleanup() {
         let raw = "What's the capital of France, um, I forget."
         #expect(Cleanup.accept(raw: raw, cleaned: "The capital of France is Paris, a city known for the Eiffel Tower and its museums.") == nil)

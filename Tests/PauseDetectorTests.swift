@@ -80,6 +80,19 @@ struct PauseDetectorTests {
         #expect(gate.confidenceNeeded(for: audio([(2.0, 0.005)])) == nil)
     }
 
+    @Test func detectsAndKeepsARawIphoneWhisperAfterNormalSpeech() {
+        let samples = Self.buffer([(0.5, 0.00005), (1.0, 0.0004), (1.1, 0.00005)])
+        var detector = PauseDetector()
+        let cut = detector.nextCut(in: samples, after: 0)
+        #expect(cut == 16_000 * 24 / 10)
+        var gate = ForegroundGate()
+        #expect(gate.confidenceNeeded(for: Self.buffer([(1.5, 0.003)]).slice(0..<24_000)) == 0)
+        let whisper = Self.buffer([(0.4, 0.00005), (1.2, 0.0004), (0.4, 0.00005)]).slice(0..<32_000)
+        #expect(gate.confidenceNeeded(for: whisper) == ForegroundGate.sure)
+        let boosted = ForegroundGate.boosted(whisper)
+        #expect(ForegroundGate.voiceLevel(boosted) > 0.03)
+    }
+
     @Test func boostsAQuietPhraseToSpeakingLevelButLeavesSpeechAlone() {
         let quiet = Self.buffer([(1.0, 0.01)])
         let loud = Self.buffer([(1.0, 0.2)])

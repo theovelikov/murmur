@@ -208,8 +208,8 @@ final class WebAudioSource: NSObject, AudioSource {
     let lastHeartbeat = performance.now();
     window.captureHeartbeat = () => { lastHeartbeat = performance.now(); };
     const prerollChunks = 15;
-    const warmMs = 10000;
-    const prewarmMs = 3000;
+    const warmMs = 15000;
+    const prewarmMs = 5000;
     let warm = null;
     let sharedContext = null;
     let recording = false;
