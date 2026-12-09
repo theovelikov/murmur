@@ -42,6 +42,7 @@ final class LiveDictation {
     @ObservationIgnored private var polishTask: Task<Void, Never>?
     @ObservationIgnored private var speculativeTask: Task<Void, Never>?
     @ObservationIgnored private var cachedSegments: [(raw: String, polished: String)] = []
+    @ObservationIgnored private var failedSpeculative: String?
 
     init(delivery: Delivery, refreshSamples: Int, engine: SpeechEngine, polisher: Polisher = Polisher(), source makeSource: @escaping () -> AudioSource) {
         self.delivery = delivery
@@ -144,6 +145,7 @@ final class LiveDictation {
         speculativeTask?.cancel()
         speculativeTask = nil
         cachedSegments = []
+        failedSpeculative = nil
         isPolishing = false
     }
 
@@ -154,7 +156,8 @@ final class LiveDictation {
         let snapshot = unpolishedForPolish()
         let (stitchedPrefix, remaining) = Self.consumeCached(from: snapshot.raw, segments: cachedSegments)
         guard Cleanup.words(remaining).count >= 6,
-              let last = remaining.last, ".!?".contains(last)
+              let last = remaining.last, ".!?".contains(last),
+              remaining != failedSpeculative
         else { return }
         let context = String((snapshot.context + (stitchedPrefix.isEmpty ? "" : " " + stitchedPrefix)).suffix(200))
         let vocabulary = Preferences.terms
@@ -165,6 +168,7 @@ final class LiveDictation {
             let result = await polisher.clean(remaining, vocabulary: vocabulary, apiKey: apiKey, mode: mode, contextBefore: context, timeout: 4)
             guard !Task.isCancelled, let self else { return }
             self.speculativeTask = nil
+            if result == nil { self.failedSpeculative = remaining }
             if let result {
                 let elapsed = Int((ContinuousClock.now - started) / .milliseconds(1))
                 if stitchedPrefix.isEmpty, self.applySegmentPolish(remaining, result.text) {
