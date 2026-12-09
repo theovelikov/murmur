@@ -41,11 +41,15 @@ struct Polisher: Sendable {
             let content: String
         }
 
+        struct Thinking: Encodable {
+            let type = "disabled"
+        }
+
         let model: String
         let max_tokens: Int
+        let thinking = Thinking()
         let system: [SystemBlock]
         let messages: [Message]
-        let fallbacks = "default"
     }
 
     private struct Response: Decodable {
@@ -86,7 +90,6 @@ struct Polisher: Sendable {
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
         request.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
-        request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
         guard let encoded = try? JSONEncoder().encode(body) else { return nil }
         request.httpBody = encoded
         let data: Data
@@ -110,6 +113,10 @@ struct Polisher: Sendable {
               decoded.stop_reason != "refusal"
         else {
             Diagnostics.log("claude polish [\(model)] refused or unreadable")
+            return nil
+        }
+        guard decoded.stop_reason != "max_tokens" else {
+            Diagnostics.log("claude polish [\(model)] cut off at max_tokens")
             return nil
         }
         let text = decoded.content.filter { $0.type == "text" }.compactMap(\.text).joined()

@@ -40,6 +40,7 @@ enum Cleanup {
         "Resend", "Modal", "Railway", "Render", "Sonnet", "Haiku", "Opus", "Claude", "Claude Code",
         "Codex", "Whisper", "Wispr Flow", "Ollama", "Figma", "Loom", "Miro", "Slack", "Discord",
         "Zoom", "Teams", "Chrome", "Safari", "Arc", "Brave", "Signal", "Telegram", "Apple",
+        "Find My", "AirDrop", "AirPods", "FaceTime", "iMessage", "iCloud",
         "Google", "Amazon", "Meta", "Netflix", "Spotify", "Uber", "Lyft", "Airbnb", "Venmo",
         "Zelle", "Chase", "Target", "Costco", "Trader Joe's", "Whole Foods", "Starbucks", "Chipotle",
     ]

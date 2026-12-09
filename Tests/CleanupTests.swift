@@ -83,12 +83,14 @@ private final class MockClaudeProtocol: URLProtocol, @unchecked Sendable {
     typealias Handler = @Sendable (URLRequest) throws -> (Int, Data)
     static let handler = Mutex<Handler?>(nil)
     static let requests = Mutex<[URLRequest]>([])
+    static let bodies = Mutex<[Data]>([])
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
         Self.requests.withLock { $0.append(request) }
+        Self.bodies.withLock { $0.append(Self.body(of: request)) }
         guard let handler = Self.handler.withLock({ $0 }) else {
             client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
             return
@@ -105,12 +107,28 @@ private final class MockClaudeProtocol: URLProtocol, @unchecked Sendable {
     }
 
     override func stopLoading() {}
+
+    private static func body(of request: URLRequest) -> Data {
+        if let body = request.httpBody { return body }
+        guard let stream = request.httpBodyStream else { return Data() }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while stream.hasBytesAvailable {
+            let read = stream.read(&buffer, maxLength: buffer.count)
+            guard read > 0 else { break }
+            data.append(buffer, count: read)
+        }
+        return data
+    }
 }
 
 @Suite(.serialized)
 struct PolisherTests {
     private static func makeSession(handler: @escaping MockClaudeProtocol.Handler) -> URLSession {
         MockClaudeProtocol.requests.withLock { $0 = [] }
+        MockClaudeProtocol.bodies.withLock { $0 = [] }
         MockClaudeProtocol.handler.withLock { $0 = handler }
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [MockClaudeProtocol.self]
@@ -153,13 +171,21 @@ struct PolisherTests {
         let request = try #require(MockClaudeProtocol.requests.withLock { $0.first })
         #expect(request.value(forHTTPHeaderField: "x-api-key") == "sk-ant-test")
         #expect(request.value(forHTTPHeaderField: "anthropic-version") == "2026-10-21")
-        #expect(request.value(forHTTPHeaderField: "anthropic-beta") == "server-side-fallback-2026-07-01")
-        let bodyData = try #require(request.httpBody ?? request.httpBodyStream.map { _ in Data() })
-        let bodyString = String(data: bodyData, encoding: .utf8) ?? ""
-        if !bodyString.isEmpty {
-            #expect(bodyString.contains(Polisher.primaryModel))
-            #expect(!bodyString.contains("output_config"))
+        #expect(request.value(forHTTPHeaderField: "anthropic-beta") == nil)
+        let bodyData = try #require(MockClaudeProtocol.bodies.withLock { $0.first })
+        let body = try #require(try JSONSerialization.jsonObject(with: bodyData) as? [String: Any])
+        #expect(body["model"] as? String == Polisher.primaryModel)
+        #expect((body["thinking"] as? [String: String])?["type"] == "disabled")
+        #expect(body["fallbacks"] == nil)
+    }
+
+    @Test func replyCutOffAtMaxTokensIsNotUsed() async {
+        let raw = "so i was thinking we should ship the build tonight and then tell the team in the morning"
+        let session = Self.makeSession { _ in
+            (200, Self.claudeJSON(text: "So I was thinking we should ship the build tonight and then tell the team", stopReason: "max_tokens"))
         }
+        let polisher = Polisher(session: session) { _, _, _ in "should not run" }
+        #expect(await polisher.clean(raw, vocabulary: [], apiKey: "sk-ant-test", mode: .auto) == nil)
     }
 
     @Test func haiku55FallsBackToHaiku45OnHttp404() async throws {
