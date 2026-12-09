@@ -80,7 +80,7 @@ enum Preferences {
 
     static var terms: [String] {
         var seen = Set<String>()
-        return (developerTerms + personalTerms).filter { seen.insert($0.lowercased()).inserted }
+        return (developerTerms + personalTerms + LearnedWords.entries).filter { seen.insert($0.lowercased()).inserted }
     }
 
     static var polishEnabled: Bool {

@@ -29,6 +29,7 @@ final class DictationController {
     private(set) var polishedCopied = false
     private(set) var heardNothing = false
     private(set) var needsMicrophoneAccess = false
+    private(set) var fromFile = false
 
     @ObservationIgnored var container: ModelContainer?
     @ObservationIgnored var makeSource: () -> AudioSource = { MicrophoneSource() }
@@ -64,7 +65,15 @@ final class DictationController {
         await toggle()
     }
 
-    func start(automatic: Bool = false) async {
+    func transcribe(_ url: URL) async {
+        await start(source: {
+            FileSource(url: url, pace: .milliseconds(8)) { @MainActor in
+                await DictationController.shared.stop()
+            }
+        })
+    }
+
+    func start(automatic: Bool = false, source: (() -> AudioSource)? = nil) async {
         guard !isRecording, phase != .finishing else { return }
         shortcutMayEcho = automatic
         phase = .starting
@@ -80,8 +89,11 @@ final class DictationController {
         errorMessage = nil
         current = nil
         startedAt = .now
+        fromFile = source != nil
+        if source == nil { LiveActivity.begin(at: startedAt) }
+        let makeSource = source ?? makeSource
         do {
-            if AVAudioApplication.shared.recordPermission == .undetermined {
+            if source == nil, AVAudioApplication.shared.recordPermission == .undetermined {
                 _ = await AVAudioApplication.requestRecordPermission()
             }
             let passes = try await MicRelease.start(releasing: .drawer, while: { phase == .starting }) {
@@ -98,6 +110,7 @@ final class DictationController {
             }
             if stopRequested { await stop() }
         } catch is CancellationError {
+            LiveActivity.dismiss()
             return
         } catch {
             fail(error)
@@ -112,6 +125,7 @@ final class DictationController {
         }
         phase = .finishing
         level = 0
+        LiveActivity.update(.finishing)
         let stoppedAt = ContinuousClock.now
         let seconds = Date.now.timeIntervalSince(startedAt)
         await engine.finishLive()
@@ -122,6 +136,7 @@ final class DictationController {
         guard !raw.isEmpty else {
             heardNothing = true
             phase = .idle
+            LiveActivity.finish(.heardNothing)
             return
         }
         UIPasteboard.general.string = raw
@@ -134,22 +149,27 @@ final class DictationController {
         try? container?.mainContext.save()
         current = dictation
         phase = .done
+        let words = Cleanup.words(raw).count
 
         let mode = Preferences.polishMode
-        if mode != .off {
-            polishing = dictation
-            let result = await polisher.clean(raw, vocabulary: Preferences.terms, apiKey: Keychain.apiKey, mode: mode, timeout: 10)
-            if let result, result.text != raw {
-                dictation.polished = result.text
-                try? container?.mainContext.save()
-                if UIPasteboard.general.changeCount == pasteboardChange {
-                    UIPasteboard.general.string = result.text
-                    if current === dictation { polishedCopied = true }
-                }
-            }
-            if current === dictation { polishFailed = result == nil && mode == .auto && hasPolishKey }
-            if polishing === dictation { polishing = nil }
+        guard mode != .off else {
+            LiveActivity.finish(.copied, words: words)
+            return
         }
+        LiveActivity.update(.copied, words: words)
+        polishing = dictation
+        let result = await polisher.clean(raw, vocabulary: Preferences.terms, apiKey: Keychain.apiKey, mode: mode, timeout: 10)
+        if let result, result.text != raw {
+            dictation.polished = result.text
+            try? container?.mainContext.save()
+            if UIPasteboard.general.changeCount == pasteboardChange {
+                UIPasteboard.general.string = result.text
+                if current === dictation { polishedCopied = true }
+            }
+        }
+        if current === dictation { polishFailed = result == nil && mode == .auto && hasPolishKey }
+        if polishing === dictation { polishing = nil }
+        LiveActivity.finish(dictation.polished == nil ? .copied : .polished, words: words)
     }
 
     func cancel() async {
@@ -160,6 +180,7 @@ final class DictationController {
         level = 0
         liveText = ""
         phase = .idle
+        LiveActivity.dismiss()
     }
 
     func forget(_ dictation: Dictation) {
@@ -184,6 +205,7 @@ final class DictationController {
         phase = .idle
         level = 0
         updates?.cancel()
+        LiveActivity.finish(.failed)
     }
 }
 
@@ -202,7 +224,10 @@ private final class TranscriptBuffer: TypingTarget {
     }
 }
 
+@MainActor
 enum LiveActivity {
+    private static var activity: Activity<DictationActivity>?
+
     static func endLeftovers() {
         Task {
             for activity in Activity<DictationActivity>.activities {
@@ -210,9 +235,54 @@ enum LiveActivity {
             }
         }
     }
+
+    static func begin(at start: Date) {
+        dismiss()
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        do {
+            activity = try Activity.request(attributes: DictationActivity(), content: content(.listening, startedAt: start))
+        } catch {
+            Diagnostics.log("live activity failed: \(Diagnostics.describe(error))")
+        }
+    }
+
+    static func update(_ phase: DictationActivity.Phase, words: Int = 0) {
+        guard let activity else { return }
+        let next = content(phase, startedAt: activity.content.state.startedAt, words: words)
+        let id = activity.id
+        Task.detached { await Self.find(id)?.update(next) }
+    }
+
+    static func finish(_ phase: DictationActivity.Phase, words: Int = 0) {
+        guard let activity else { return }
+        self.activity = nil
+        let last = content(phase, startedAt: activity.content.state.startedAt, words: words)
+        let id = activity.id
+        Task.detached { await Self.find(id)?.end(last, dismissalPolicy: .after(.now + 4)) }
+    }
+
+    static func dismiss() {
+        guard let activity else { return }
+        self.activity = nil
+        let id = activity.id
+        Task.detached { await Self.find(id)?.end(nil, dismissalPolicy: .immediate) }
+    }
+
+    private nonisolated static func find(_ id: String) -> Activity<DictationActivity>? {
+        Activity<DictationActivity>.activities.first { $0.id == id }
+    }
+
+    private static func content(_ phase: DictationActivity.Phase, startedAt: Date, words: Int = 0) -> ActivityContent<DictationActivity.ContentState> {
+        ActivityContent(state: .init(phase: phase, startedAt: startedAt, words: words), staleDate: nil)
+    }
 }
 
 enum DictationRemote {
+    @MainActor
+    static var needsForeground: Bool {
+        AVAudioApplication.shared.recordPermission != .granted && !DictationController.shared.isRecording
+    }
+
     @MainActor
     static func toggle() async {
         await DictationController.shared.toggleFromShortcut()

@@ -20,7 +20,7 @@ python3 scripts/sync-proper-nouns.py
 Before uploading to App Store Connect:
 1. Open `Murmur.xcodeproj` in Xcode.
 2. In **Signing & Capabilities** for all 5 targets (`Murmur`, `MurmurKeyboard`, `MurmurMessages`, `MurmurWidgets`, `MurmurModels`), switch from Manual (`Murmur Dev`) to **Automatically manage signing** (or select your **Apple Distribution** certificate & App Store provisioning profiles for `group.com.theovelikov.murmur`).
-3. Confirm **Deployment Target** (currently `iOS 27.0` to match the local SDK; align with the App Store Connect supported release SDK before final submission).
+3. Deployment target is **iOS 26.0**; the one iOS 27 API (`allowedExecutionTargets`) is gated with `@available`.
 4. Bump `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` as needed.
 5. **Product → Archive** (or `open build/Murmur.xcarchive`) → **Distribute App → App Store Connect**.
 
@@ -41,7 +41,11 @@ Before uploading to App Store Connect:
   > • Works in a Whisper & Rejects Background Noise — Engineered to hear quiet speech while ignoring background chatter, cafe noise, and traffic.
   > • Smart Formatting & 1,600+ Built-in Brands & Dev Terms — Automatic punctuation, numbers, lists, times, emails, URLs, and accurate spelling for everyday apps and technical vocabulary. Add your own custom words in Settings.
   > • Optional Text Polish — Works offline with Apple Intelligence when available, or optionally bring your own Anthropic API key for instant cloud polish.
-  > • Action Button & Control Center — Start dictating instantly from anywhere with a single press.
+  > • Action Button & Control Center — Press once to dictate without leaving the app you're in, press again (or tap Stop in the Dynamic Island) and the text is on your clipboard.
+  > • Knows Where You're Typing — Chat messages stay casual, search boxes skip the period, code tools get technical terms right.
+  > • Learns Your Words — Fix a name once and Murmur spells it right next time. Learning stays on your iPhone.
+  > • Snippets — Say "my address" or "my calendar link" and Murmur types the text you saved.
+  > • Transcribe Voice Memos — Share an audio file to Murmur and get the text in seconds.
 - **Keywords:**
   > voice to text,dictation,speech to text,voice keyboard,whisper,private dictation,offline speech,transcription,keyboard
 
@@ -66,4 +70,6 @@ Before uploading to App Store Connect:
 > - Required by iOS so the keyboard extension can access the microphone to perform on-device dictation, read the user's custom vocabulary stored in the shared App Group, and optionally call the user's own Anthropic API key if they choose to configure one. Murmur never logs keystrokes or transmits audio.
 >
 > **Why `UIBackgroundModes: audio` is enabled on the main app:**
-> - Allows users to trigger and finish voice dictation via the iPhone Action Button, Control Center widget, and Live Activity while switching apps or when the screen locks.
+> - The Dictate control (Action Button, Control Center, Shortcuts) is an `AudioRecordingIntent`: it records in the background so the user stays in the app they are typing in. A Live Activity starts with every recording and shows the elapsed time and a Stop button in the Dynamic Island and on the Lock Screen. When the user stops, the text is placed on the clipboard and the Live Activity shows "Copied" with a word count (never the dictated text) for 4 seconds, then ends.
+>
+> **To test background dictation:** Settings › Action Button › Controls › Dictate (or Control Center › Add a Control › Dictate). Open Notes, press the control, speak, tap Stop in the Dynamic Island, then paste.

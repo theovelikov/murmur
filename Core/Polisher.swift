@@ -67,8 +67,8 @@ struct Polisher: Sendable {
         let source: String
     }
 
-    func polish(_ raw: String, vocabulary: [String], apiKey: String, contextBefore: String = "", timeout: TimeInterval = 6) async -> String? {
-        await polish(raw, vocabulary: vocabulary, apiKey: apiKey, contextBefore: contextBefore, timeout: timeout, model: Self.primaryModel)
+    func polish(_ raw: String, vocabulary: [String], apiKey: String, contextBefore: String = "", context: WritingContext = .general, timeout: TimeInterval = 6) async -> String? {
+        await polish(raw, vocabulary: vocabulary, apiKey: apiKey, contextBefore: contextBefore, context: context, timeout: timeout, model: Self.primaryModel)
     }
 
     private func polish(
@@ -76,13 +76,14 @@ struct Polisher: Sendable {
         vocabulary: [String],
         apiKey: String,
         contextBefore: String,
+        context: WritingContext,
         timeout: TimeInterval,
         model: String
     ) async -> String? {
         let body = Request(
             model: model,
             max_tokens: max(128, min(2048, raw.count * 2)),
-            system: [.init(text: Cleanup.instructions(vocabulary: vocabulary))],
+            system: [.init(text: Cleanup.instructions(vocabulary: vocabulary, context: context))],
             messages: [.init(role: "user", content: Cleanup.prompt(for: raw, contextBefore: contextBefore))]
         )
         var request = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!, timeoutInterval: timeout)
@@ -106,7 +107,7 @@ struct Polisher: Sendable {
             let snippet = String(data: data.prefix(200), encoding: .utf8) ?? ""
             Diagnostics.log("claude polish [\(model)] http \(status): \(snippet)")
             if status == 404, model != Self.fallbackModel {
-                return await polish(raw, vocabulary: vocabulary, apiKey: apiKey, contextBefore: contextBefore, timeout: timeout, model: Self.fallbackModel)
+                return await polish(raw, vocabulary: vocabulary, apiKey: apiKey, contextBefore: contextBefore, context: context, timeout: timeout, model: Self.fallbackModel)
             }
             return nil
         }
@@ -128,7 +129,7 @@ struct Polisher: Sendable {
         return accepted
     }
 
-    func polishOnDevice(_ raw: String, vocabulary: [String], contextBefore: String = "") async -> String? {
+    func polishOnDevice(_ raw: String, vocabulary: [String], contextBefore: String = "", context: WritingContext = .general) async -> String? {
         if let onDeviceOverride {
             guard let response = await onDeviceOverride(raw, vocabulary, contextBefore) else { return nil }
             return Cleanup.accept(raw: raw, cleaned: response)
@@ -136,7 +137,7 @@ struct Polisher: Sendable {
         #if canImport(FoundationModels) && !targetEnvironment(simulator)
         guard SystemLanguageModel.default.isAvailable else { return nil }
         do {
-            let session = LanguageModelSession(instructions: Cleanup.onDeviceInstructions(vocabulary: vocabulary))
+            let session = LanguageModelSession(instructions: Cleanup.onDeviceInstructions(vocabulary: vocabulary, context: context))
             let response = try await session.respond(to: Cleanup.prompt(for: raw, contextBefore: contextBefore))
             return Cleanup.accept(raw: raw, cleaned: response.content)
         } catch {
@@ -154,17 +155,18 @@ struct Polisher: Sendable {
         apiKey: String?,
         mode: Preferences.PolishMode,
         contextBefore: String = "",
+        context: WritingContext = .general,
         timeout: TimeInterval = 6
     ) async -> Result? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard mode != .off, Cleanup.words(trimmed).count >= 2 else { return nil }
+        guard mode != .off, context.polishes, Cleanup.words(trimmed).count >= 2 else { return nil }
         if mode == .auto, let apiKey, !apiKey.isEmpty {
-            if let cleaned = await polish(trimmed, vocabulary: vocabulary, apiKey: apiKey, contextBefore: contextBefore, timeout: timeout) {
+            if let cleaned = await polish(trimmed, vocabulary: vocabulary, apiKey: apiKey, contextBefore: contextBefore, context: context, timeout: timeout) {
                 return Result(text: cleaned, source: "claude")
             }
             return nil
         }
-        if let cleaned = await polishOnDevice(trimmed, vocabulary: vocabulary, contextBefore: contextBefore) {
+        if let cleaned = await polishOnDevice(trimmed, vocabulary: vocabulary, contextBefore: contextBefore, context: context) {
             return Result(text: cleaned, source: "apple")
         }
         return nil

@@ -42,7 +42,7 @@ struct ContentView: View {
         .sheet(item: $sheet) { sheet in
             Group {
                 switch sheet {
-                case .recents: RecentsView { controller.copy($0, original: false) }
+                case .recents: RecentsView(onCopy: { controller.copy($0, original: false) }, onImport: transcribe)
                 case .settings: SettingsView()
                 }
             }
@@ -65,6 +65,16 @@ struct ContentView: View {
             Task { await controller.start(automatic: true) }
         }
         .onChange(of: controller.current?.id) { showOriginal = false }
+        .onOpenURL(perform: transcribe)
+    }
+
+    private func transcribe(_ url: URL) {
+        sheet = nil
+        guard let copy = AudioImport.copy(url) else { return }
+        Task {
+            await controller.cancel()
+            await controller.transcribe(copy)
+        }
     }
 
     private func copy(_ item: Dictation, original: Bool) {
@@ -119,6 +129,8 @@ private struct CallHeader: View {
             switch controller.phase {
             case .starting:
                 Text("Starting…")
+            case .listening where controller.fromFile:
+                Text("Transcribing file…")
             case .listening:
                 TimelineView(.periodic(from: controller.startedAt, by: 1)) { context in
                     let seconds = max(0, Int(context.date.timeIntervalSince(controller.startedAt)))

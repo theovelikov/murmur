@@ -23,6 +23,8 @@ struct SettingsView: View {
     @State private var showingSetupGuide = false
     @State private var showingPrivacyPolicy = false
     @State private var clearedDiagnostics = false
+    @AppStorage(LearnedWords.enabledKey, store: Preferences.store) private var learn = true
+    @State private var learned = LearnedWords.entries
 
     private var appVersion: String {
         let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -67,10 +69,35 @@ struct SettingsView: View {
                         .lineLimit(3...8)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                    NavigationLink {
+                        SnippetsView()
+                    } label: {
+                        Label("Snippets", systemImage: "text.badge.plus")
+                    }
                 } header: {
                     Text("Words Murmur should know")
                 } footer: {
                     Text("One per line or separated by commas. Murmur already knows common developer terms and over 1,600 brand names; add your own names, hosts, and project words here.")
+                }
+                Section {
+                    Toggle("Learn from my corrections", isOn: $learn)
+                    ForEach(learned, id: \.self) { entry in
+                        Text(TermCasing.parse(entry).term)
+                    }
+                    .onDelete { offsets in
+                        offsets.map { learned[$0] }.forEach(LearnedWords.forget)
+                        learned = LearnedWords.entries
+                    }
+                    if !learned.isEmpty {
+                        Button("Forget All Learned Words", role: .destructive) {
+                            LearnedWords.forgetAll()
+                            learned = []
+                        }
+                    }
+                } header: {
+                    Text("Learned words")
+                } footer: {
+                    Text("When you fix a name or term Murmur typed, Murmur remembers how to spell it. Learned words stay on this iPhone. If you add a Claude key, they go with your text as spelling hints.")
                 }
                 Section {
                     Button {

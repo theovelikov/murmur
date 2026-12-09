@@ -6,6 +6,7 @@ final class KeyboardViewController: UIInputViewController {
     private static let microphone = WebAudioSource()
     private static weak var current: KeyboardViewController?
     private static var appearanceToken: UInt64 = 0
+    private static var lastTyped: (text: String, document: UUID)?
     private static let dictation = LiveDictation(delivery: .asSpoken, refreshSamples: 8_000, engine: SpeechEngine()) { microphone }
     private var dictation: LiveDictation { Self.dictation }
     private var heartbeat: Task<Void, Never>?
@@ -56,6 +57,7 @@ final class KeyboardViewController: UIInputViewController {
             Self.dictation.cancel()
         }
         Self.microphone.attach(to: view)
+        learnFromEdits()
         typer = PhraseTyper()
         dictation.typePhrase = { [weak self] text, final in
             guard let self else { return }
@@ -82,6 +84,7 @@ final class KeyboardViewController: UIInputViewController {
             guard let self else { return false }
             return typer.applySegmentPolish(rawSegment: rawSegment, polished: polished, in: ProxyTarget(proxy: textDocumentProxy))
         }
+        dictation.writingContext = { [weak self] in self?.textDocumentProxy.writingContext ?? .general }
         heartbeat?.cancel()
         heartbeat = Task { [dictation] in
             while !Task.isCancelled {
@@ -103,13 +106,29 @@ final class KeyboardViewController: UIInputViewController {
         heartbeat = nil
         guard Self.current === self else { return }
         let token = Self.appearanceToken
+        let document = textDocumentProxy.documentIdentifier
         Self.dictation.cancelPolish()
         Diagnostics.log("keyboard disappearing (phase=\(Self.dictation.phase))")
         Task { [weak self] in
             await Self.dictation.stop()
+            if let typed = self?.typer.recordedText.trimmingCharacters(in: .whitespacesAndNewlines), !typed.isEmpty {
+                Self.lastTyped = (typed, document)
+            }
             guard Self.appearanceToken == token, Self.current == nil || Self.current === self else { return }
             Self.microphone.coolDown()
         }
+    }
+
+    override func textDidChange(_ textInput: (any UITextInput)?) {
+        super.textDidChange(textInput)
+        learnFromEdits()
+    }
+
+    private func learnFromEdits() {
+        guard let last = Self.lastTyped, last.document == textDocumentProxy.documentIdentifier else { return }
+        let now = (textDocumentProxy.documentContextBeforeInput ?? "") + (textDocumentProxy.documentContextAfterInput ?? "")
+        guard !now.isEmpty else { return }
+        LearnedWords.learn(typed: last.text, now: now)
     }
 
     override func didReceiveMemoryWarning() {

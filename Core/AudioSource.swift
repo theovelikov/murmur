@@ -211,11 +211,13 @@ final class LevelMeter: Sendable {
 @MainActor
 final class FileSource: AudioSource {
     private let url: URL
+    private let pace: Duration
     private let onEnd: @Sendable () async -> Void
     private var feeder: Task<Void, Never>?
 
-    init(url: URL, onEnd: @escaping @Sendable () async -> Void) {
+    init(url: URL, pace: Duration = .milliseconds(100), onEnd: @escaping @Sendable () async -> Void) {
         self.url = url
+        self.pace = pace
         self.onEnd = onEnd
     }
 
@@ -224,13 +226,14 @@ final class FileSource: AudioSource {
         let converter = try BufferConverter(from: file.processingFormat, to: format)
         let chunk = AVAudioFrameCount(file.processingFormat.sampleRate / 10)
         let onEnd = onEnd
+        let pace = pace
         feeder = Task.detached {
             defer { if !Task.isCancelled { Task { await onEnd() } } }
             while !Task.isCancelled, let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: chunk) {
                 guard (try? file.read(into: buffer, frameCount: chunk)) != nil, buffer.frameLength > 0 else { break }
                 onLevel(BufferConverter.level(of: buffer))
                 if let converted = converter.convert(buffer) { onBuffer(converted) }
-                try? await Task.sleep(for: .milliseconds(100))
+                try? await Task.sleep(for: pace)
             }
         }
     }

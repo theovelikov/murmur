@@ -31,6 +31,7 @@ final class LiveDictation {
     @ObservationIgnored var applyPolish: (String) -> Bool = { _ in false }
     @ObservationIgnored var unpolishedForPolish: () -> (raw: String, context: String) = { ("", "") }
     @ObservationIgnored var applySegmentPolish: (_ rawSegment: String, _ polished: String) -> Bool = { _, _ in false }
+    @ObservationIgnored var writingContext: () -> WritingContext = { .general }
     @ObservationIgnored private let delivery: Delivery
     @ObservationIgnored private let refreshSamples: Int
     @ObservationIgnored private let makeSource: () -> AudioSource
@@ -163,9 +164,10 @@ final class LiveDictation {
         let vocabulary = Preferences.terms
         let apiKey = Keychain.apiKey
         let polisher = polisher
+        let writing = writingContext()
         let started = ContinuousClock.now
         speculativeTask = Task { [weak self] in
-            let result = await polisher.clean(remaining, vocabulary: vocabulary, apiKey: apiKey, mode: mode, contextBefore: context, timeout: 4)
+            let result = await polisher.clean(remaining, vocabulary: vocabulary, apiKey: apiKey, mode: mode, contextBefore: context, context: writing, timeout: 4)
             guard !Task.isCancelled, let self else { return }
             self.speculativeTask = nil
             if result == nil { self.failedSpeculative = remaining }
@@ -197,6 +199,7 @@ final class LiveDictation {
         let vocabulary = Preferences.terms
         let apiKey = Keychain.apiKey
         let polisher = polisher
+        let writing = writingContext()
         let started = ContinuousClock.now
         polishTask = Task { [weak self] in
             if let pendingSpeculative {
@@ -218,7 +221,7 @@ final class LiveDictation {
             var source = "cached"
             if Cleanup.words(remainingTail).count >= 2 {
                 let context = String((unpolished.context + (stitchedPrefix.isEmpty ? "" : " " + stitchedPrefix)).suffix(200))
-                if let result = await polisher.clean(remainingTail, vocabulary: vocabulary, apiKey: apiKey, mode: mode, contextBefore: context, timeout: 6) {
+                if let result = await polisher.clean(remainingTail, vocabulary: vocabulary, apiKey: apiKey, mode: mode, contextBefore: context, context: writing, timeout: 6) {
                     polishedTail = result.text
                     source = result.source
                 }

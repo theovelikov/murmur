@@ -170,7 +170,15 @@ struct PrivacyPolicyView: View {
                     )
                     section(
                         "Optional Cloud Polish (Bring Your Own Key)",
-                        "By default, text cleanup runs locally on your iPhone when Apple Intelligence is available. If you choose to enter your own Anthropic API key in Settings, only the dictated text of each recording is sent directly from your iPhone to Anthropic to fix punctuation and mishearings."
+                        "By default, text cleanup runs locally on your iPhone when Apple Intelligence is available. If you choose to enter your own Anthropic API key in Settings, the dictated text of each recording, with the spelling hints described below, is sent directly from your iPhone to Anthropic to fix punctuation and mishearings."
+                    )
+                    section(
+                        "Learned Words and Snippets",
+                        "When you fix a name or term Murmur typed, Murmur compares its text with yours on this iPhone and remembers the new spelling. Learned words and snippets are stored only on this iPhone, can be seen and deleted in Settings, and learning can be turned off."
+                    )
+                    section(
+                        "Where You're Typing",
+                        "In chat apps, iOS gives keyboards the names of the people in the conversation. Murmur uses them only to spell those names correctly. If you entered your own Anthropic API key, those names and your learned words are sent along with the dictated text as spelling hints; otherwise nothing leaves your iPhone."
                     )
                     section(
                         "No Tracking or Analytics",

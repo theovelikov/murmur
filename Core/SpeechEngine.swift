@@ -217,7 +217,8 @@ final class SpeechEngine {
         Diagnostics.log("engine active: apple speech (\(locale.identifier))")
         let (passes, continuation) = AsyncStream<Pass>.makeStream()
         let casing = TermCasing(vocabulary, brands: Preferences.brandTerms)
-        let tidy = { (text: String) in SpokenText.format(casing.apply(to: text)) }
+        let snippets = Snippets(Snippets.saved)
+        let tidy = { (text: String) in snippets.apply(to: SpokenText.format(casing.apply(to: text))) }
         recording.finishHook = {
             inputContinuation.finish()
             try? await analyzer.finalizeAndFinishThroughEndOfInput()
@@ -278,7 +279,8 @@ final class SpeechEngine {
         let (passes, continuation) = AsyncStream<Pass>.makeStream()
         let recognizer = recognizer
         let casing = TermCasing(vocabulary, brands: Preferences.brandTerms)
-        let tidy = { (text: String) in SpokenText.format(casing.apply(to: text)) }
+        let snippets = Snippets(Snippets.saved)
+        let tidy = { (text: String) in snippets.apply(to: SpokenText.format(casing.apply(to: text))) }
         recording.live = Task {
             defer { continuation.finish() }
             guard let manager = try? await recognizer?.value else { return }

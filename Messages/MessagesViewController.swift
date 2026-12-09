@@ -31,6 +31,7 @@ final class MessagesViewController: MSMessagesAppViewController {
     override func willBecomeActive(with conversation: MSConversation) {
         super.willBecomeActive(with: conversation)
         Diagnostics.log("drawer active")
+        dictation.writingContext = { .message(people: []) }
         dictation.insert = { [dictation] text in
             conversation.insertText(text) { error in
                 guard let error else { return }
