@@ -30,7 +30,6 @@ targets:
     dependencies:
       - target: MurmurModels
       - target: MurmurWidgets
-      - target: MurmurMessages
       - target: MurmurKeyboard
       - package: FluidAudio
     entitlements:
@@ -60,35 +59,6 @@ targets:
           - CFBundleTypeName: Audio
             LSHandlerRank: Alternate
             LSItemContentTypes: [public.audio]
-  MurmurMessages:
-    type: app-extension
-    platform: iOS
-    sources:
-      - Messages
-      - Live
-      - Core
-    dependencies:
-      - target: MurmurModels
-        embed: false
-      - package: FluidAudio
-    entitlements:
-      path: Messages/MurmurMessages.entitlements
-      properties:
-        com.apple.security.application-groups: [group.com.theovelikov.murmur]
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.theovelikov.murmur.messages
-        "PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]": Murmur Messages Dev
-        ASSETCATALOG_COMPILER_APPICON_NAME: iMessage App Icon
-    info:
-      path: Messages/Info.plist
-      properties:
-        CFBundleDisplayName: Murmur
-        NSMicrophoneUsageDescription: Murmur listens while you dictate and types your words into the message.
-        NSSpeechRecognitionUsageDescription: Murmur optionally uses Apple's on-device speech recognizer when selected in Settings.
-        NSExtension:
-          NSExtensionPointIdentifier: com.apple.message-payload-provider
-          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).MessagesViewController
   MurmurKeyboard:
     type: app-extension
     platform: iOS

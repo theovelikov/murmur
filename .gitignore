@@ -4,3 +4,4 @@ build/
 *.xcodeproj/project.xcworkspace/xcuserdata/
 Models/
 .DS_Store
+__pycache__/

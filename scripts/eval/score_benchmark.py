@@ -129,7 +129,6 @@ def audit_app_store(repo: Path):
 
     app_plist = (repo / "App/Info.plist").read_text()
     kb_plist = (repo / "Keyboard/Info.plist").read_text()
-    msg_plist = (repo / "Messages/Info.plist").read_text()
     web_audio = (repo / "Keyboard/WebAudioSource.swift").read_text()
     diagnostics = (repo / "Core/Diagnostics.swift").read_text()
     settings = (repo / "App/SettingsView.swift").read_text()
@@ -140,14 +139,12 @@ def audit_app_store(repo: Path):
     check("App UIRequiresFullScreen", "UIRequiresFullScreen" in app_plist, "App/Info.plist")
     check("Keyboard NSMicrophoneUsageDescription", "NSMicrophoneUsageDescription" in kb_plist, "Keyboard/Info.plist")
     check("Keyboard NSSpeechRecognitionUsageDescription", "NSSpeechRecognitionUsageDescription" in kb_plist, "Keyboard/Info.plist")
-    check("Messages NSMicrophoneUsageDescription", "NSMicrophoneUsageDescription" in msg_plist, "Messages/Info.plist")
-    check("Messages NSSpeechRecognitionUsageDescription", "NSSpeechRecognitionUsageDescription" in msg_plist, "Messages/Info.plist")
 
     privacy_manifest = repo / "Core/PrivacyInfo.xcprivacy"
     brand_casing = repo / "Core/BrandCasing.txt"
     pbxproj = (repo / "Murmur.xcodeproj/project.pbxproj").read_text()
     check("PrivacyInfo.xcprivacy present", privacy_manifest.exists(), "Core/PrivacyInfo.xcprivacy")
-    check("PrivacyInfo.xcprivacy bundled in all 4 app/extension targets", pbxproj.count("PrivacyInfo.xcprivacy in Resources") >= 4, "Murmur.xcodeproj/project.pbxproj")
+    check("PrivacyInfo.xcprivacy bundled in all 3 app/extension targets", pbxproj.count("PrivacyInfo.xcprivacy in Resources") >= 3, "Murmur.xcodeproj/project.pbxproj")
     check("BrandCasing.txt present & bundled", brand_casing.exists() and pbxproj.count("BrandCasing.txt in Resources") >= 3, "Core/BrandCasing.txt")
     if privacy_manifest.exists():
         manifest_text = privacy_manifest.read_text()

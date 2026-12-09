@@ -46,7 +46,6 @@ assert app.exists(), f"Missing {app}"
 bundles = [
     ("Murmur.app", app),
     ("MurmurKeyboard.appex", app / "PlugIns/MurmurKeyboard.appex"),
-    ("MurmurMessages.appex", app / "PlugIns/MurmurMessages.appex"),
     ("MurmurWidgets.appex", app / "PlugIns/MurmurWidgets.appex"),
 ]
 
@@ -62,7 +61,7 @@ for name, b in bundles:
     build = plist.get("CFBundleVersion")
     print(f"  [OK] {name:24s} v{ver} ({build})  privacy=yes")
 
-for name in ("Murmur.app", "PlugIns/MurmurKeyboard.appex", "PlugIns/MurmurMessages.appex"):
+for name in ("Murmur.app", "PlugIns/MurmurKeyboard.appex"):
     b = app if name == "Murmur.app" else app / name
     for res in ("DeveloperTerms.txt", "BrandCasing.txt"):
         if not (b / res).exists():

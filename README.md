@@ -1,18 +1,18 @@
-# Murmur
+# Murmur: Private Voice to Text for iPhone
 
-A voice-first keyboard for iPhone. Switch to it in any app, talk, and your words type out live. Speech recognition runs entirely on the phone, so it works offline and your audio never leaves the device.
+Murmur is a private dictation app for iPhone. Press the Action Button or a Control Center button, talk, press again, and clean, punctuated text is on your clipboard, ready to paste into any app. Speech recognition runs entirely on the phone, so it works offline, needs no account, and your voice never leaves the device.
 
-Most keyboards treat dictation as a button you hunt for. Murmur starts listening the moment you switch to it, and the keys are there for the odd fix.
+It's free, open source, and coming soon to the App Store.
 
 ## What it does
 
-- **Types as you talk, in any app.** Messages, Mail, Notes, Slack, a terminal. Words appear phrase by phrase, and Murmur only types a word once it's sure of it, so the text doesn't jump around while you speak.
+- **Or types as you talk.** Turn on the optional Murmur keyboard to dictate straight into Messages, Mail, Notes, Slack or a terminal. Words appear phrase by phrase, and Murmur only types a word once it's sure of it, so the text doesn't jump around while you speak.
 - **Runs on the phone.** A 110M-parameter Parakeet model (via [FluidAudio](https://github.com/FluidInference/FluidAudio)) transcribes locally. Apple's on-device SpeechAnalyzer is available as an alternative engine. No account, no server.
 - **Hears a whisper, ignores the room.** Quiet speech gets boosted when the recognizer is confident; background voices, cafe noise and traffic get dropped.
 - **Formats what you meant.** Punctuation, numbers, money, times, phone numbers, emails, URLs, lists, "new line", and filler words and stutters removed.
 - **Knows your vocabulary.** 1,680 brand names and 175 developer terms with their real casing (`pnpm`, `useEffect`, `PostgreSQL`, `1Password`), plus any words you add in Settings.
 - **Optional polish.** A second pass fixes mishearings and punctuation, using Apple Intelligence on the phone, or Claude Haiku if you paste in your own Anthropic API key. The key stays in your Keychain and requests go straight from your phone to Anthropic.
-- **Starts from anywhere.** Action Button, Control Center, a Live Activity, and an iMessage app.
+- **Starts from anywhere.** Action Button, Control Center, and a Live Activity.
 
 ## Accuracy
 
@@ -62,8 +62,7 @@ mic ──► AudioSource ──► PauseDetector ──► SpeechEngine ──�
 | `App/` | The main app: tap-to-talk, recents, settings, onboarding |
 | `Keyboard/` | The keyboard extension. iOS keyboards can't hold an `AVAudioEngine` reliably, so `WebAudioSource` captures the mic through a hidden WebKit view |
 | `Core/` | Shared engine: speech, phrase cutting, formatting, term casing, polish, preferences |
-| `Live/` | Live dictation loop and the voice wave UI shared by the keyboard and iMessage app |
-| `Messages/` | iMessage app extension |
+| `Live/` | Live dictation loop and the voice wave UI used by the keyboard |
 | `Widgets/`, `Shared/` | Control Center control, Live Activity, Action Button intent |
 | `ModelsKit/` | Framework that bundles the Core ML models once for all extensions |
 | `Tests/`, `UITests/` | Unit tests and keyboard UI tests |

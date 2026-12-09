@@ -7,7 +7,7 @@ bash scripts/archive-release.sh
 ```
 This runs:
 - Full benchmark (`scripts/eval/benchmark.sh --full`): 94+ Swift unit & lifecycle tests, 8 WebAudioSource JS state-machine tests, 2,720 phrase & 647 FLEURS checks, 12 pure-noise scenes, 6 real iPhone clips, all 636 noisy/whisper clips, first-word latency, and static App Store checks.
-- Release archive (`build/Murmur.xcarchive`) and structural validation of all 4 bundles (`Murmur.app`, `MurmurKeyboard.appex`, `MurmurMessages.appex`, `MurmurWidgets.appex`) + `PrivacyInfo.xcprivacy` + `BrandCasing.txt` + `DeveloperTerms.txt` + `MurmurModels.framework`.
+- Release archive (`build/Murmur.xcarchive`) and structural validation of all 3 bundles (`Murmur.app`, `MurmurKeyboard.appex`, `MurmurWidgets.appex`) + `PrivacyInfo.xcprivacy` + `BrandCasing.txt` + `DeveloperTerms.txt` + `MurmurModels.framework`.
 
 To refresh proper nouns from `simple-icons` and `cspell-dicts`:
 ```bash
@@ -28,7 +28,7 @@ The archive is built with the development profiles; the export re-signs it for t
 
 ## 3. App Store Connect Metadata (Copy-Paste Ready)
 
-- **Name (30 max):** Murmur: Private Dictation
+- **Name (30 max):** Murmur: Private Voice to Text
 - **Subtitle (30 max):** Talk, then paste anywhere
 - **Primary Category:** Productivity (Secondary: Utilities)
 - **Price:** Free. Claude polish uses the user's own Anthropic key, so there is nothing to sell yet.
@@ -45,9 +45,9 @@ The archive is built with the development profiles; the export re-signs it for t
   > • Snippets — Say "my address" or "my calendar link" and Murmur types the text you saved.
   > • Transcribe recordings — Import a voice memo or any audio file and get the text in seconds.
   > • Recents — Search, edit, copy and share everything you dictated.
-  > • Keyboard and iMessage too — Prefer to dictate straight into a text field? Turn on the Murmur keyboard, or use Murmur from the iMessage app drawer.
+  > • Keyboard too — Prefer to dictate straight into a text field? Turn on the Murmur keyboard.
 - **Keywords (100 max):**
-  > speech to text,transcribe,transcription,keyboard,whisper,offline,voice memo,action button,notes
+  > dictation,dictate,speech,transcribe,transcription,keyboard,offline,memo,action button,notes
 - **Screenshots (6.9-inch, 1320 x 2868):** `docs/screenshots/` — main screen with a dictation, Dynamic Island while listening, Recents, Settings.
 
 ---
