@@ -25,6 +25,12 @@ struct PauseDetectorTests {
         #expect(detector.nextCut(in: samples, after: cut ?? 0) == nil)
     }
 
+    @Test func keepsAFewWordsBeforeAThinkingPauseInTheSamePhrase() {
+        let samples = Self.buffer([(0.3, 0.001), (0.6, 0.1), (1.5, 0.001), (1.5, 0.1), (1.1, 0.001)])
+        var detector = PauseDetector()
+        #expect(detector.nextCut(in: samples, after: 0) == 16_000 * 48 / 10)
+    }
+
     @Test func keepsCuttingThroughLongSpeech() {
         var pieces: [(seconds: Double, loudness: Float)] = [(0.3, 0.001)]
         for _ in 0..<8 { pieces += [(2.5, 0.1), (1.1, 0.001)] }

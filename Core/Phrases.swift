@@ -23,6 +23,7 @@ final class SampleBuffer: Sendable {
 struct PauseDetector {
     static let window = 1_600
     private static let pauseWindows = 9
+    private static let shortestSpokenPhrase = 10
     private static let floorWindows = 50
     private static let longestPhrase = 16_000 * 25
 
@@ -31,6 +32,7 @@ struct PauseDetector {
     private var recent: [Float] = []
     private var heardSpeech = false
     private var quietWindows = 0
+    private var speechWindows = 0
 
     mutating func nextCut(in samples: SampleBuffer, after committed: Int) -> Int? {
         let end = samples.count
@@ -43,13 +45,16 @@ struct PauseDetector {
             if level > max(floor * 3.5, 0.00015) {
                 heardSpeech = true
                 quietWindows = 0
+                speechWindows += 1
                 lastSpeech = scanned
             } else {
                 quietWindows += 1
             }
-            if heardSpeech && quietWindows >= Self.pauseWindows || scanned - committed >= Self.longestPhrase {
+            let pausedAfterAPhrase = heardSpeech && quietWindows >= Self.pauseWindows && speechWindows >= Self.shortestSpokenPhrase
+            if pausedAfterAPhrase || scanned - committed >= Self.longestPhrase {
                 heardSpeech = false
                 quietWindows = 0
+                speechWindows = 0
                 return scanned
             }
         }
