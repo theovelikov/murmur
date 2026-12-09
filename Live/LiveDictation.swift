@@ -222,6 +222,9 @@ final class LiveDictation {
             guard !Task.isCancelled else { return }
             self.isPolishing = false
             self.polishTask = nil
+            if polishedTail == nil, Preferences.polishKeyRejected {
+                self.report(Preferences.polishKeyRejectedMessage)
+            }
             let tailFinal = polishedTail ?? remainingTail
             let combined: String
             if stitchedPrefix.isEmpty {

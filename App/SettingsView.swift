@@ -19,6 +19,7 @@ struct SettingsView: View {
     @AppStorage(Preferences.saveDiagnosticAudioKey, store: Preferences.store) private var saveDiagnosticAudio = false
     @AppStorage(Preferences.vocabulary, store: Preferences.store) private var vocabulary = ""
     @State private var apiKey = Keychain.apiKey ?? ""
+    @State private var keyRejected = Preferences.polishKeyRejected
     @State private var showingSetupGuide = false
     @State private var showingPrivacyPolicy = false
     @State private var clearedDiagnostics = false
@@ -52,11 +53,14 @@ struct SettingsView: View {
                     SecureField("Anthropic API key (Optional)", text: $apiKey)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .onChange(of: apiKey) { Keychain.save(apiKey: apiKey) }
+                        .onChange(of: apiKey) {
+                            Keychain.save(apiKey: apiKey)
+                            keyRejected = false
+                        }
                 } header: {
                     Text("Text Polish")
                 } footer: {
-                    Text(apiKey.isEmpty ? "Murmur works 100% offline out of the box using on-device models (and Apple Intelligence when available). Optionally add your own Anthropic API key for Claude Haiku polish." : "Speech streams live on this iPhone, then Claude Haiku cleans up mishearings, stumbles, and punctuation in place.")
+                    Text(keyRejected && !apiKey.isEmpty ? Preferences.polishKeyRejectedMessage : apiKey.isEmpty ? "Murmur works 100% offline out of the box using on-device models (and Apple Intelligence when available). Optionally add your own Anthropic API key for Claude Haiku polish." : "Speech streams live on this iPhone, then Claude Haiku cleans up mishearings, stumbles, and punctuation in place.")
                 }
                 Section {
                     TextField("Names, jargon, product names", text: $vocabulary, axis: .vertical)

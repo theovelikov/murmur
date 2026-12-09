@@ -46,6 +46,13 @@ enum Preferences {
     static let saveDiagnosticAudioKey = "saveDiagnosticAudio"
     static let hasCompletedOnboardingKey = "hasCompletedOnboarding"
     static let vocabulary = "vocabulary"
+    static let polishKeyRejectedKey = "polishKeyRejected"
+    static let polishKeyRejectedMessage = "Claude rejected your API key. Paste a new one in Murmur settings."
+
+    static var polishKeyRejected: Bool {
+        get { store.bool(forKey: polishKeyRejectedKey) }
+        set { store.set(newValue, forKey: polishKeyRejectedKey) }
+    }
 
     static func vocabularyTerms(_ text: String) -> [String] {
         text.split(whereSeparator: { $0 == "\n" || $0 == "," })

@@ -25,6 +25,7 @@ enum Keychain {
 
     static func save(apiKey: String) {
         SecItemDelete(query as CFDictionary)
+        Preferences.polishKeyRejected = false
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { return }
         var item = query

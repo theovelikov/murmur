@@ -179,6 +179,18 @@ struct PolisherTests {
         #expect(body["fallbacks"] == nil)
     }
 
+    @Test func rejectedKeyIsRememberedUntilAReplySucceeds() async {
+        let raw = "so i was thinking we should ship the build tonight"
+        let rejecting = Self.makeSession { _ in
+            (401, Data("{\"type\":\"error\",\"error\":{\"type\":\"authentication_error\"}}".utf8))
+        }
+        #expect(await Polisher(session: rejecting).clean(raw, vocabulary: [], apiKey: "sk-ant-revoked", mode: .auto) == nil)
+        #expect(Preferences.polishKeyRejected)
+        let accepting = Self.makeSession { _ in (200, Self.claudeJSON(text: "So I was thinking we should ship the build tonight.")) }
+        #expect(await Polisher(session: accepting).clean(raw, vocabulary: [], apiKey: "sk-ant-good", mode: .auto) != nil)
+        #expect(!Preferences.polishKeyRejected)
+    }
+
     @Test func replyCutOffAtMaxTokensIsNotUsed() async {
         let raw = "so i was thinking we should ship the build tonight and then tell the team in the morning"
         let session = Self.makeSession { _ in

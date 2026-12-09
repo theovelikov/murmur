@@ -101,6 +101,7 @@ struct Polisher: Sendable {
             return nil
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+        Preferences.polishKeyRejected = status == 401
         guard status == 200 else {
             let snippet = String(data: data.prefix(200), encoding: .utf8) ?? ""
             Diagnostics.log("claude polish [\(model)] http \(status): \(snippet)")
