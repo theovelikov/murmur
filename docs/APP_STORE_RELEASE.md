@@ -51,7 +51,8 @@ Before uploading to App Store Connect:
 - **Do you or your third-party partners collect data from this app?**
   - **No, we do not collect data from this app.**
   - *(Rationale: Speech recognition runs 100% on-device. Diagnostic recording is OFF by default and stays local. If a user voluntarily enters their own personal Anthropic API key, data is sent directly by the user's device to their own Anthropic account; Murmur operates no server and collects no user data, analytics, or identifiers.)*
-- **Privacy Policy URL:** Host the text from `App/OnboardingView.swift` (`PrivacyPolicyView`) at a public HTTPS URL (e.g., GitHub Pages or your domain) and paste it into App Store Connect.
+- **Privacy Policy URL:** https://theovelikov.github.io/murmur/privacy.html (GitHub Pages serves `docs/` from `master`).
+- **Support URL:** https://github.com/theovelikov/murmur/issues
 
 ---
 
