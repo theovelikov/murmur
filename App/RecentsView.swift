@@ -54,7 +54,13 @@ struct RecentsView: View {
             }
             .overlay {
                 if history.isEmpty {
-                    ContentUnavailableView("No Recents", systemImage: "clock", description: Text("Your dictations show up here."))
+                    ContentUnavailableView {
+                        Label("No Recents", systemImage: "clock")
+                    } description: {
+                        Text("Your dictations show up here. You can also turn a voice memo or other recording into text.")
+                    } actions: {
+                        Button("Import Audio") { importing = true }
+                    }
                 } else if shown.isEmpty {
                     ContentUnavailableView.search(text: query)
                 }
@@ -64,7 +70,7 @@ struct RecentsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Transcribe Audio File", systemImage: "waveform.badge.plus") { importing = true }
+                    Button("Import Audio") { importing = true }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
@@ -88,6 +94,7 @@ private struct RecentDetail: View {
 
     var body: some View {
         TextEditor(text: $draft)
+            .font(.title3)
             .focused($editing)
             .scrollContentBackground(.hidden)
             .padding(.horizontal)
@@ -96,7 +103,7 @@ private struct RecentDetail: View {
                 if !editing { save() }
             }
             .onDisappear(perform: save)
-            .navigationTitle(Text(item.createdAt, format: .relative(presentation: .named)))
+            .navigationTitle(Text(item.createdAt, format: .dateTime.month(.abbreviated).day().hour().minute()))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if editing {

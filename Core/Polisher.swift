@@ -129,6 +129,14 @@ struct Polisher: Sendable {
         return accepted
     }
 
+    static var onDeviceAvailable: Bool {
+        #if canImport(FoundationModels) && !targetEnvironment(simulator)
+        SystemLanguageModel.default.isAvailable
+        #else
+        false
+        #endif
+    }
+
     func polishOnDevice(_ raw: String, vocabulary: [String], contextBefore: String = "", context: WritingContext = .general) async -> String? {
         if let onDeviceOverride {
             guard let response = await onDeviceOverride(raw, vocabulary, contextBefore) else { return nil }

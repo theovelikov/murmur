@@ -16,7 +16,7 @@ enum Preferences {
         var id: String { rawValue }
         var label: String {
             switch self {
-            case .parakeet: "Parakeet Local (Recommended)"
+            case .parakeet: "Built-in (Recommended)"
             case .apple: "Apple Speech (Experimental)"
             }
         }
@@ -30,8 +30,8 @@ enum Preferences {
         var id: String { rawValue }
         var label: String {
             switch self {
-            case .auto: "Automatic (Claude or Apple)"
-            case .onDevice: "Apple On-Device Only"
+            case .auto: "Automatic"
+            case .onDevice: "On This iPhone Only"
             case .off: "Off"
             }
         }

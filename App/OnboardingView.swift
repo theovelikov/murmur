@@ -26,7 +26,7 @@ struct OnboardingView: View {
                         Text("Welcome to Murmur")
                             .font(.largeTitle.weight(.bold))
                             .multilineTextAlignment(.center)
-                        Text("Fast, private voice-to-text keyboard that runs 100% on your iPhone.")
+                        Text("Talk, and clean text lands on your clipboard. Your voice never leaves your iPhone.")
                             .font(.body)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -59,8 +59,19 @@ struct OnboardingView: View {
 
                         SetupStepCard(
                             number: "2",
-                            title: "Enable the Murmur Keyboard",
-                            detail: "Open Settings › Keyboards, turn on Murmur, and enable Allow Full Access so the keyboard can access the microphone.",
+                            title: "Dictate From Any App",
+                            detail: "Add Dictate to your Action Button (Settings › Action Button › Controls) or to Control Center. Press to talk, press again, then paste.",
+                            accent: accent
+                        ) {
+                            Image(systemName: "button.vertical.right.press")
+                                .font(.title3)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        SetupStepCard(
+                            number: "3",
+                            title: "Use the Keyboard",
+                            detail: "Optional. Turn on Murmur in Keyboards and allow Full Access so it can use the microphone. It listens the moment you switch to it.",
                             accent: accent
                         ) {
                             Button("Open Settings") {
@@ -71,17 +82,6 @@ struct OnboardingView: View {
                             .buttonStyle(.bordered)
                             .tint(accent)
                             .controlSize(.small)
-                        }
-
-                        SetupStepCard(
-                            number: "3",
-                            title: "Dictate Anywhere",
-                            detail: "Tap the globe key in any app to switch to Murmur. It starts listening automatically — tap the wave when done.",
-                            accent: accent
-                        ) {
-                            Image(systemName: "globe")
-                                .font(.title3)
-                                .foregroundStyle(.secondary)
                         }
                     }
 

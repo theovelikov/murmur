@@ -289,8 +289,12 @@ private struct CallControls: View {
     @AppStorage(Preferences.polish, store: Preferences.store) private var polish = true
     @AppStorage(Preferences.polishModeKey, store: Preferences.store) private var polishMode = Preferences.PolishMode.auto.rawValue
 
+    private var canPolish: Bool {
+        polishMode == Preferences.PolishMode.onDevice.rawValue ? Polisher.onDeviceAvailable : controller.hasPolishKey || Polisher.onDeviceAvailable
+    }
+
     private var polishActive: Bool {
-        polishMode != Preferences.PolishMode.off.rawValue && (polishMode == Preferences.PolishMode.onDevice.rawValue || controller.hasPolishKey)
+        polishMode != Preferences.PolishMode.off.rawValue && canPolish
     }
 
     var body: some View {
@@ -298,12 +302,12 @@ private struct CallControls: View {
             Grid(horizontalSpacing: 30, verticalSpacing: 22) {
                 GridRow {
                     CallButton(title: "polish", systemImage: "sparkles", active: polishActive) {
-                        if polishMode == Preferences.PolishMode.off.rawValue {
-                            polishMode = Preferences.PolishMode.auto.rawValue
-                            polish = true
-                        } else if controller.hasPolishKey || polishMode == Preferences.PolishMode.onDevice.rawValue {
+                        if polishActive {
                             polishMode = Preferences.PolishMode.off.rawValue
                             polish = false
+                        } else if controller.hasPolishKey || Polisher.onDeviceAvailable {
+                            polishMode = Preferences.PolishMode.auto.rawValue
+                            polish = true
                         } else {
                             sheet = .settings
                         }
