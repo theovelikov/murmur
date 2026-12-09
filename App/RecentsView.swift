@@ -50,6 +50,7 @@ struct RecentsView: View {
                         DictationController.shared.forget(item)
                         modelContext.delete(item)
                     }
+                    try? modelContext.save()
                 }
             }
             .overlay {
