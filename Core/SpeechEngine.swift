@@ -34,6 +34,8 @@ final class SpeechEngine {
     @ObservationIgnored private var boosting: Task<Booster?, Never>?
     @ObservationIgnored private var boostedTerms: [String] = []
     @ObservationIgnored private var readyBooster: Booster?
+    @ObservationIgnored private var voicePrinter: Task<Void, Never>?
+    @ObservationIgnored private var readyVoicePrinter: VoicePrinter?
     @ObservationIgnored private var recording: Recording?
     @ObservationIgnored private var appleLocale: Locale?
     @ObservationIgnored private var appleDownloading = false
@@ -85,6 +87,13 @@ final class SpeechEngine {
     private func warmUpParakeet(vocabulary: [String]) {
         if recognizer == nil || state.isFailed {
             recognizer = Task { try await loadRecognizer() }
+        }
+        if voicePrinter == nil, Preferences.onlyMyVoice {
+            let recognizer = recognizer
+            voicePrinter = Task(priority: .utility) { [weak self] in
+                _ = try? await recognizer?.value
+                self?.readyVoicePrinter = await Self.loadVoicePrinter()
+            }
         }
         if boosting == nil || boostedTerms != vocabulary {
             boostedTerms = vocabulary
@@ -281,20 +290,27 @@ final class SpeechEngine {
         let casing = TermCasing(vocabulary, brands: Preferences.brandTerms)
         let snippets = Snippets(Snippets.saved)
         let tidy = { (text: String) in snippets.apply(to: SpokenText.format(casing.apply(to: text))) }
+        let profile = Preferences.onlyMyVoice && !(source is FileSource) ? VoiceProfile.load() : nil
         recording.live = Task {
             defer { continuation.finish() }
             guard let manager = try? await recognizer?.value else { return }
+            var voices: VoiceGate?
+            defer { voices?.profile.save() }
             var detector = PauseDetector()
             var gate = ForegroundGate()
             var phraseStart = 0
             var heard = 0
             var livePasses = 0
             while !Task.isCancelled {
+                if voices == nil, let profile, let printer = readyVoicePrinter {
+                    voices = VoiceGate(printer: printer, profile: profile)
+                }
                 let finished = recording.finished
                 let end = samples.count
                 if let cut = detector.nextCut(in: samples, after: phraseStart) ?? (finished ? end : nil) {
                     var text = ""
-                    var audio = samples.slice(phraseStart..<cut)
+                    let phrase = samples.slice(phraseStart..<cut)
+                    var audio = phrase
                     if cut - phraseStart >= (finished ? Self.minimumSamples / 3 : Self.minimumSamples), let needed = gate.confidenceNeeded(for: audio) {
                         if finished, cut - detector.lastSpeech <= 2 * PauseDetector.window {
                             audio += repeatElement(0, count: Self.closingSilence)
@@ -303,7 +319,8 @@ final class SpeechEngine {
                             audio += repeatElement(0, count: Self.shortestClip - audio.count)
                         }
                         if let recognized = try? await Self.recognize(audio, with: manager, boosting: readyBooster) {
-                            let kept = recognized.confidence >= needed ? recognized.text : ""
+                            var kept = recognized.confidence >= needed ? recognized.text : ""
+                            if !kept.isEmpty, await voices?.keeps(phrase) == false { kept = "" }
                             text = tidy(kept)
                             if finished, cut >= end { text = SpokenText.ending(text) }
                             if !recognized.text.isEmpty {
@@ -329,8 +346,11 @@ final class SpeechEngine {
                     if let needed = gate.confidenceNeeded(for: audio), let recognized = try? await Self.recognize(audio, with: manager, boosting: nil),
                        recognized.confidence >= needed, !Task.isCancelled {
                         let tidied = tidy(recognized.text)
-                        if !tidied.isEmpty { livePasses += 1 }
-                        continuation.yield(Pass(text: tidied, final: false))
+                        let owners = tidied.isEmpty ? true : await voices?.mayShow(audio) ?? true
+                        if owners {
+                            if !tidied.isEmpty { livePasses += 1 }
+                            continuation.yield(Pass(text: tidied, final: false))
+                        }
                     }
                 }
                 if recording.finished { continue }
@@ -381,6 +401,18 @@ final class SpeechEngine {
             Diagnostics.log("model failed after \(ContinuousClock.now - started): \(Diagnostics.describe(error))")
             state = .failed(error.localizedDescription)
             throw error
+        }
+    }
+
+    @concurrent nonisolated private static func loadVoicePrinter() async -> VoicePrinter? {
+        let started = ContinuousClock.now
+        do {
+            let printer = try VoicePrinter.load(from: BundledModels.voice)
+            Diagnostics.log("voice check ready after \(ContinuousClock.now - started)")
+            return printer
+        } catch {
+            Diagnostics.log("voice check failed: \(Diagnostics.describe(error))")
+            return nil
         }
     }
 

@@ -7,6 +7,7 @@ struct SettingsView: View {
     @AppStorage(Preferences.polishModeKey, store: Preferences.store) private var polishMode = Preferences.PolishMode.auto.rawValue
     @AppStorage(Preferences.speechBackendKey, store: Preferences.store) private var speechBackend = Preferences.SpeechBackend.parakeet.rawValue
     @AppStorage(Preferences.saveDiagnosticAudioKey, store: Preferences.store) private var saveDiagnosticAudio = false
+    @AppStorage(Preferences.onlyMyVoiceKey, store: Preferences.store) private var onlyMyVoice = true
     @AppStorage(Preferences.vocabulary, store: Preferences.store) private var vocabulary = ""
     @State private var apiKey = Keychain.apiKey ?? ""
     @State private var keyRejected = Preferences.polishKeyRejected
@@ -39,6 +40,9 @@ struct SettingsView: View {
             Form {
                 Section {
                     Toggle("Start listening when Murmur opens", isOn: $autoStart)
+                    Toggle("Only type my voice", isOn: $onlyMyVoice)
+                } footer: {
+                    Text("After your first few dictations, Murmur knows your voice and skips videos, music and TV playing nearby.")
                 }
                 Section {
                     Picker("Polish", selection: $polishMode) {

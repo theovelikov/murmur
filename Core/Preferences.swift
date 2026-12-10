@@ -44,6 +44,7 @@ enum Preferences {
     static let polishModeKey = "polishMode"
     static let speechBackendKey = "speechBackend"
     static let saveDiagnosticAudioKey = "saveDiagnosticAudio"
+    static let onlyMyVoiceKey = "onlyMyVoice"
     static let hasCompletedOnboardingKey = "hasCompletedOnboarding"
     static let vocabulary = "vocabulary"
     static let polishKeyRejectedKey = "polishKeyRejected"
@@ -99,6 +100,10 @@ enum Preferences {
             return backend
         }
         return .parakeet
+    }
+
+    static var onlyMyVoice: Bool {
+        Preferences.store.object(forKey: onlyMyVoiceKey) as? Bool ?? true
     }
 
     static var saveDiagnosticAudio: Bool {
